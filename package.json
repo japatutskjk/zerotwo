@@ -1,0 +1,28 @@
+{
+  "name": "discord-bot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Base de bot Discord para adicionar funcionalidades aos poucos.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/bootstrap.js",
+    "dev": "node --watch --env-file-if-exists=.env src/bootstrap.js",
+    "check": "node scripts/check.js",
+    "test": "node scripts/test.js",
+    "supabase:setup": "node --env-file-if-exists=.env.supabase scripts/supabase-setup.js",
+    "supabase:check": "node --env-file-if-exists=.env.supabase scripts/supabase-check.js",
+    "test:cloud": "node --test tests/supabase-storage.test.js",
+    "start:supabase": "node --env-file=.env.supabase src/bootstrap.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.119.2",
+    "discord.js": "14.28.1",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.0"
+  }
+}

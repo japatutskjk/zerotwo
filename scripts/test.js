@@ -1,0 +1,10 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {spawn} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+const root=fileURLToPath(new URL('../',import.meta.url));
+const files=fs.readdirSync(path.join(root,'tests')).filter(name=>name.endsWith('.test.js')).sort().map(name=>path.join(root,'tests',name));
+if(!files.length)throw new Error('Nenhum teste encontrado.');
+const child=spawn(process.execPath,['--test','--test-concurrency=4',...process.argv.slice(2),...files],{cwd:root,stdio:'inherit'});
+child.on('error',error=>{console.error(error);process.exitCode=1;});
+child.on('exit',(code,signal)=>{process.exitCode=code??1;if(signal)console.error(`Testes interrompidos: ${signal}`);});

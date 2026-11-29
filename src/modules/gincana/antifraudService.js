@@ -1,0 +1,23 @@
+import {randomUUID} from 'node:crypto';
+import {proofHash} from './championRules.js';
+import {recognitionWrite} from './recognitionDomain.js';
+import {userError} from '../../services/chatPrompt.js';
+export function recordReplaySignal(e,operationId,ctx,{now=Date.now()}={}){const signals=e.securitySignals??=[];if(signals.length>=1000)return;const v={id:randomUUID(),kind:'replayed_operation',operationHash:proofHash(operationId),actorId:ctx.actorId||null,at:now,previousHash:signals.at(-1)?.hash||null};v.hash=proofHash(v);signals.push(v);}
+export function antifraudFindings(e,{drift=[]}={}){
+ const found=[],add=(kind,subject,detail,refs=[])=>found.push({key:proofHash([kind,subject,refs]),kind,subject,detail,refs}),members=new Map();
+ for(const t of e.teams||[])for(const uid of t.members){if(members.has(uid))add('duplicate_membership',uid,'Pessoa vinculada a mais de um clã; revisão obrigatória, sem expulsão automática.',[members.get(uid),t.id]);else members.set(uid,t.id);}
+ const awards=new Set();for(const m of e.missions||[]){for(const a of m.awards||[]){const key=`${m.id}:${a.teamId}:${a.stageId||'mission'}`;if(awards.has(key))add('duplicate_award',a.teamId,'Prêmio duplicado na mesma missão/etapa.',[m.id,key]);awards.add(key);}
+  const submissions=(e.submissions||[]).filter(s=>s.missionId===m.id);for(const s of submissions.filter(s=>s.status==='rejected'))add('rejected_submission',s.actorId,'Entrega rejeitada: conferir a avaliação privada; não é prova automática de fraude.',[s.id]);
+  for(const [tid,t]of Object.entries(m.game?.teams||{}))if(Object.values(t.attempts).some(n=>n>=m.game.settings.attemptLimit)||t.memory?.moves>=m.game.settings.attemptLimit)add('attempt_limit',tid,'Clã atingiu limite de tentativas/jogadas; revisar antes de atribuir intenção.',[m.id,tid]);
+  for(const [uid,n]of Object.entries(m.game?.claimAttempts||{}))if(n>=m.game.settings.attemptLimit)add('bingo_claim_limit',uid,'Cartela atingiu limite de conferências.',[m.id,uid]);
+  if(m.game?.clockReview||m.arena?.clockReview)add('clock_uncertainty',m.id,'Cronômetro requer revisão após lacuna; não completar minutos presumidos.',[m.id,proofHash(m.game?.clockReview||m.arena.clockReview)]);
+  for(const v of m.voice?.evidence||[])if(v.state==='uncertain'&&!m.voice.reviews.some(r=>r.evidenceId===v.id))add('voice_uncertainty',v.teamId,'Janela de voz incerta sem validação externa registrada.',[m.id,v.id]);
+ }
+ const groups=new Map();for(const tx of e.transactions||[]){if(!tx.actorId||!['prefix','interaction'].includes(tx.origin)||!Number.isFinite(Date.parse(tx.at)))continue;const key=`${tx.actorId}:${tx.type}`,rows=groups.get(key)||[];rows.push(tx);groups.set(key,rows);}
+ for(const rows of groups.values()){const sorted=rows.sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));for(let i=4;i<sorted.length;i++)if(Date.parse(sorted[i].at)-Date.parse(sorted[i-4].at)<=60000){add('operation_frequency',sorted[i].actorId,'Cinco operações do mesmo tipo em um minuto: conferir contexto; não é sanção automática.',sorted.slice(i-4,i+1).map(t=>t.transactionId||t.id));break;}}
+ const replays=new Map();for(const v of e.securitySignals||[]){const rows=replays.get(v.operationHash)||[];rows.push(v);replays.set(v.operationHash,rows);}for(const [key,rows]of replays)if(rows.length>=3)add('command_replay',rows[0].actorId,'Reenvio da mesma operação deduplicada três ou mais vezes; saldos não foram repetidos.',[key]);
+ for(const d of drift)if(d.issues?.length)add('resource_drift',d.teamId,'Divergência observável de cargo/canal. Reparação somente explícita pela staff.',[d.teamId,...d.issues]);
+ return found;
+}
+export function scanAntifraud(gid,eid,ctx,options={}){return recognitionWrite(gid,eid,{...ctx,type:'review-scan'},(e,r)=>{const added=[];for(const flag of antifraudFindings(e,options)){if(r.findings.some(f=>f.key===flag.key))continue;const f={id:randomUUID(),...flag,at:new Date(ctx.now??Date.now()).toISOString(),actorId:ctx.actorId};r.findings.push(f);added.push(f.id);}return added;},{ended:true,maintenance:true});}
+export function reviewFinding(gid,eid,id,decision,reason,ctx){reason=String(reason||'').trim();if(!['resolved','dismissed'].includes(decision)||!reason||reason.length>400)throw userError('Decisão e justificativa privada até 400 caracteres necessárias.');return recognitionWrite(gid,eid,{...ctx,type:'review-decision',reason},(e,r)=>{if(!r.findings.some(f=>f.id===id))throw userError('Alerta não encontrado.');r.reviews.push({id:randomUUID(),findingId:id,decision,reason,actorId:ctx.actorId,at:new Date(ctx.now??Date.now()).toISOString(),operationId:ctx.operationId});},{ended:true,maintenance:true});}

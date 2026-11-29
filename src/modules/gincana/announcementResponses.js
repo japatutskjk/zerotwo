@@ -1,0 +1,18 @@
+import {MessageFlags,PermissionFlagsBits as P} from 'discord.js';
+import {readEvents,changeEvents} from '../../services/gincanaStore.js';
+import {operation} from './operationContext.js';
+import {announcementChoices} from './announcementPanel.js';
+import {privateError} from '../../services/panels.js';
+import {emoji} from '../../services/emojis.js';
+import {userError} from '../../services/chatPrompt.js';
+export async function handleAnnouncementResponse(i){
+ if(!i.isMessageComponent?.()||!i.customId?.startsWith('za1:'))return false;
+ try{
+  const [,eid,aid,choice]=i.customId.split(':');if(!Object.hasOwn(announcementChoices,choice))throw userError('Resposta de aviso inválida.');
+  await i.deferReply({flags:MessageFlags.Ephemeral});
+  const member=await i.guild.members.fetch({user:i.user.id,force:true});if(member.user.bot||!i.channel?.permissionsFor(member)?.has(P.ViewChannel))throw userError('É necessário ser membro e ter acesso ao canal deste aviso.');
+  const find=()=>{const event=readEvents(i.guildId).find(e=>e.id===eid),record=event?.announcements?.find(a=>a.id===aid),delivery=event?.outbox.find(o=>o.type==='announcement'&&o.announcementId===aid);if(!record||!delivery||delivery.status!=='done'||delivery.messageId!==i.message?.id||delivery.channelId!==i.channelId||(delivery.webhookId&&delivery.webhookId!==i.message.webhookId))throw userError('Este aviso ainda não foi confirmado ou pertence a outra mensagem/canal. Atualize e tente novamente.');return delivery;};find();
+  operation({actorId:i.user.id,type:'announcement-response'},()=>changeEvents(i.guildId,events=>{find();const effect=events.find(e=>e.id===eid).outbox.find(o=>o.type==='announcement'&&o.announcementId===aid);effect.feedback??={users:{},receipts:{}};if(effect.feedback.receipts[i.id])return;effect.feedback.users[i.user.id]={choice,at:new Date().toISOString()};effect.feedback.receipts[i.id]=true;}));
+  const selected=announcementChoices[choice];await i.editReply({content:`${emoji(selected.emoji)} **${selected.label}** — resposta registrada.\nSomente você vê esta confirmação. Para mudar, escolha outra opção no aviso.`,allowedMentions:{parse:[]}});
+ }catch(error){await privateError(i,error);}return true;
+}

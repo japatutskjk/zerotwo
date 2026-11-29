@@ -1,0 +1,3 @@
+import {recoverFiveReset,applyQueuedFiveReset} from './gincanaFiveReset.js';
+import{dataDirectory}from'../../services/jsonStore.js';import{acquireInstanceLock}from'./instanceLock.js';import{migrateData,recoverMigration}from'./foundationMigration.js';import{recoverRestore}from'./backupService.js';
+export function initializeData({lock=false}={}){const directory=dataDirectory();let lease;try{if(lock)lease=acquireInstanceLock(directory);recoverRestore(directory);recoverFiveReset(directory);recoverMigration(directory);const reset=applyQueuedFiveReset(directory,lease);return{...migrateData(directory,{dryRun:false}),lease,reset};}catch(error){lease?.release();throw error;}}

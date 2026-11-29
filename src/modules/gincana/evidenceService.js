@@ -1,0 +1,19 @@
+import {scopedEvidencePath} from './evidenceBackup.js';
+import fs from 'node:fs';import path from 'node:path';import {randomUUID,createHash} from 'node:crypto';
+import {dataDirectory} from '../../services/jsonStore.js';
+import {userError} from '../../services/chatPrompt.js';
+const allowed=new Map([['image/png',['.png']],['image/jpeg',['.jpg','.jpeg']],['image/gif',['.gif']],['image/webp',['.webp']],['video/mp4',['.mp4']],['video/webm',['.webm']],['video/quicktime',['.mov']]]);
+export function validateEvidence(files,{maxFiles=2,maxFileBytes=8*1024*1024}={}){
+ if(!Array.isArray(files)||files.length>maxFiles)throw userError(`Até ${maxFiles} arquivos por entrega.`);
+ return files.map(f=>{let url;try{url=new URL(f.url);}catch{throw userError('Anexo Discord inválido.');}const mime=String(f.contentType||'').split(';')[0].toLowerCase(),extension=path.extname(String(f.name||'')).toLowerCase();if(url.protocol!=='https:'||!['cdn.discordapp.com','media.discordapp.net'].includes(url.hostname)||url.port||url.username||url.password||!/^\/attachments\/\d+\/\d+\//.test(url.pathname)||!allowed.get(mime)?.includes(extension)||!Number.isSafeInteger(f.size)||f.size<1||f.size>maxFileBytes)throw userError('Arquivo inválido: imagem/vídeo Discord, até 8 MiB por arquivo.');return {id:String(f.id),url:url.href,size:f.size,contentType:mime,extension};});
+}
+const signature=(bytes,mime)=>mime==='image/png'?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):mime==='image/jpeg'?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:mime==='image/gif'?/^GIF8[79]a$/.test(bytes.subarray(0,6).toString()):mime==='image/webp'?bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WEBP':mime==='video/webm'?bytes.subarray(0,4).equals(Buffer.from([26,69,223,163])):bytes.subarray(4,8).toString()==='ftyp';
+export async function archiveEvidence(guildId,eventId,files,{fetcher=globalThis.fetch,maxFiles=2,maxFileBytes=8*1024*1024}={}){
+ const checked=validateEvidence(files,{maxFiles,maxFileBytes}),written=[];
+ if(!/^[\w-]+$/.test(guildId)||!/^[\w-]+$/.test(eventId))throw Error('Escopo de evidência inválido.');
+ try{for(const file of checked){const response=await fetcher(file.url,{redirect:'error',signal:AbortSignal.timeout(30000)});if(!response.ok||!response.body)throw userError('Não consegui arquivar o anexo. Reenvie o arquivo.');const length=Number(response.headers?.get('content-length')||0);if(length>maxFileBytes)throw userError('Anexo ultrapassa o tamanho permitido.');const chunks=[];let size=0;for await(const chunk of response.body){size+=chunk.length;if(size>maxFileBytes)throw userError('Anexo ultrapassa o tamanho permitido.');chunks.push(Buffer.from(chunk));}const bytes=Buffer.concat(chunks);if(size!==file.size||!signature(bytes,file.contentType))throw userError('Tamanho ou formato real do anexo inválido.');const relative=path.join('evidence',guildId,eventId,randomUUID()+file.extension),target=scopedEvidencePath(dataDirectory(),relative);fs.mkdirSync(path.dirname(target),{recursive:true});const fd=fs.openSync(target,'wx');try{fs.writeFileSync(fd,bytes);fs.fsyncSync(fd);}finally{fs.closeSync(fd);}written.push({id:file.id,path:relative,size,contentType:file.contentType,sha256:createHash('sha256').update(bytes).digest('hex')});}return written;
+ }catch(error){removeStagedEvidence(written);throw error;}
+}
+export function evidencePath(record){return scopedEvidencePath(dataDirectory(),record.path);}
+export function removeStagedEvidence(records){for(const r of records){const target=evidencePath(r);fs.rmSync(target,{force:true});}}
+export function readEvidence(record){const bytes=fs.readFileSync(evidencePath(record));if(bytes.length!==record.size||createHash('sha256').update(bytes).digest('hex')!==record.sha256)throw userError('Evidência local inconsistente; revisão necessária.');return bytes;}

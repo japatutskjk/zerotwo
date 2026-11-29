@@ -1,0 +1,3 @@
+import {randomUUID} from 'node:crypto';
+export function queueHallRefresh(e,gid,reason){for(const [sid,p]of Object.entries(e.hallPublications||{})){const key=`hall-refresh:${e.id}:${sid}:${p.generation}:${reason}`;if(e.outbox.some(j=>j.key===key))continue;e.outbox.push({id:randomUUID(),key,type:'hall_publication',guildId:gid,eventId:e.id,snapshotId:sid,generation:p.generation,status:'pending',attempts:0,nextAttemptAt:0});}}
+export function recognitionViewChanges(e,before,gid){const counts=v=>[v?.recognition?.achievements?.length||0,v?.recognition?.revocations?.length||0,v?.recognition?.privacyMasks?.length||0].join(':');if(before&&counts(before)!==counts(e))queueHallRefresh(e,gid,counts(e));}
