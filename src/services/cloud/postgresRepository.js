@@ -23,7 +23,7 @@ export async function connectRepository(config,{onFailure=()=>{}}={}){
  return {
   async load(){
    const [state,docs,files]=await Promise.all([query('select revision from zero_two.instances where instance=$1',[config.instance]),query('select store,guild_id as key,value from zero_two.documents where instance=$1 order by store,guild_id',[config.instance]),query('select path,sha256,size from zero_two.files where instance=$1 order by path',[config.instance])]);
-   return {revision:Number(state.rows[0].revision),documents:docs.rows,files:files.rows.map(f=>({...f,size:Number(f.size)}))};
+   return {revision:Number(state.rows[0].revision),documents:docs.rows.map(row => row.store === 'gincanas.json' && typeof row.value === 'string' ? {...row, value:JSON.parse(row.value)} : row),files:files.rows.map(f=>({...f,size:Number(f.size)}))};
   },
   async download(file){const {data,error}=await api.storage.from(config.bucket).download(objectKey(file.sha256));if(error)throw Error('Não foi possível recuperar um arquivo privado do Supabase.');return Buffer.from(await data.arrayBuffer());},
   async upload(file){const {error}=await api.storage.from(config.bucket).upload(objectKey(file.sha256),file.bytes,{contentType:'application/octet-stream',upsert:false});
@@ -58,7 +58,7 @@ export async function persistSnapshot(query,instance,snapshot,expected){
     // the private file manifest. Rows are isolated by instance and guild.
     await query('delete from zero_two.documents where instance=$1',[instance]);
     await query(`insert into zero_two.documents(instance,store,guild_id,value)
-      select $1,r.store,r.key,r.value from jsonb_to_recordset($2::jsonb) as r(store text,key text,value jsonb)`,[instance,JSON.stringify(snapshot.documents)]);
+      select $1,r.store,r.key,r.value from jsonb_to_recordset($2::jsonb) as r(store text,key text,value jsonb)`,[instance,JSON.stringify(snapshot.documents.map(row => row.store === 'gincanas.json' ? {...row, value:JSON.stringify(row.value)} : row))]);
     await query(`insert into zero_two.garbage(instance,sha256)
       select distinct instance,sha256 from zero_two.files where instance=$1
       and sha256 not in (select r.sha256 from jsonb_to_recordset($2::jsonb) as r(sha256 text))
