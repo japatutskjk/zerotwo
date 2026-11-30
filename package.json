@@ -20,6 +20,7 @@
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",
     "@supabase/supabase-js": "2.119.2",
+    "dejavu-fonts-ttf": "2.37.3",
     "discord.js": "14.28.1",
     "pg": "8.23.1"
   },

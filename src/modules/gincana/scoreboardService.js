@@ -13,7 +13,7 @@ import {userError} from '../../services/chatPrompt.js';
 import {decoratedContainer,text,row} from '../../services/panels.js';
 
 const inFlight=new Set();
-const cardRevision=3;
+const cardRevision=4;
 const eventFor=(guildId,eventId)=>readEvents(guildId).find(e=>e.id===eventId);
 export function changeBoard(guildId,eventId,fn){return operation({},()=>changeEvents(guildId,events=>{const event=events.find(e=>e.id===eventId);if(!event)throw userError('Evento não encontrado.');return fn(event);}));}
 const safe=value=>escapeMarkdown(String(value)).slice(0,90);
