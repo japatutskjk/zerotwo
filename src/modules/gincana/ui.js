@@ -1,3 +1,4 @@
+import {topPortraits} from './cardPortraits.js';
 import {addCard} from './imageCard.js';
 import {emoji} from '../../services/emojis.js';
 import {gincanaProfile} from './profile.js';
@@ -83,7 +84,7 @@ export function buildScreen(s) {
   pagination(s,box,part,'memberprev','membernext');back(s,box,'teams');
  } else if(page==='ranking') {
   const list=visibleRanking(event,s.rankingKind||'equipes',s.rankingTeamId),part=paginate(list,s.rankPage||0);s.rankPage=part.page;
-  card=addCard(box,{kind:'Ranking',title:event?.name||'Gincana',subtitle:s.rankingKind==='membros'?'CLASSIFICAÇÃO INDIVIDUAL':'CLASSIFICAÇÃO POR EQUIPE',stats:[['Página',(part.page+1)+'/'+part.pages]],rows:part.items.map((item,i)=>[(part.page*10+i+1)+'º   '+(item.name||'Participante'),item.points+' pts'])});
+  card=addCard(box,{guild:s.guild,kind:'Ranking',title:event?.name||'Gincana',subtitle:s.rankingKind==='membros'?'CLASSIFICAÇÃO INDIVIDUAL':'CLASSIFICAÇÃO POR EQUIPE',stats:[['Página',(part.page+1)+'/'+part.pages]],rows:part.items.map((item,i)=>[(part.page*10+i+1)+'º   '+(item.name||'Participante'),item.points+' pts',item.number?topPortraits(event,item.id,{admin:s.private&&s.access==='admin'}):[]])});
   box.addTextDisplayComponents(text(`**${event?short(event.name):'Nenhum evento'}** · ${statusNames[event?.status]||'—'}\n**${s.rankingKind==='membros'?'Participantes atuais':'Equipes'}:** ${part.total} · página ${part.page+1}/${part.pages}\n${part.items.map((item,i)=>`${rankMark(part.page*10+i)} ${part.page*10+i+1}º ${item.number?`#${item.number} • ${short(item.name,28)}`:publicUserLabel(event,item.id,s.access==='admin')} — **${item.points} pts**`).join('\n')||'Nenhum resultado disponível.'}\n-# Atualizado em ${stamp()}\n-# Desempate: ${s.rankingKind==='membros'?'ID do usuário':'menor número fixo da equipe'}. Sem equipe não entra no ranking individual.`));
   controls(s,box);box.addActionRowComponents(row(button(s,'rankequipes','👥 Equipes'),button(s,'rankmembros','👤 Membros')));pagination(s,box,part,'rankprev','ranknext');back(s,box);
  } else if(page==='points') {

@@ -1,3 +1,4 @@
+import {topPortraits} from './cardPortraits.js';
 import {addCard} from './imageCard.js';
 import {notificationStats} from './notificationService.js';
 import {addPublicationGallery,withPublicationMedia} from './publicationMedia.js';
@@ -25,9 +26,9 @@ export function buildFivePanel(s){
  let card;
  if(e && ['home','profile','ranking'].includes(page)){
   const teams=e.teams, ranks=displayRanking(e), stats=[['Equipes',teams.length],['Participantes',teams.reduce((n,t)=>n+t.members.length,0)]];
-  if(page==='profile' && s.private)card=addCard(box,{kind:'Perfil',title:s.username||'Participante',subtitle:profile.label,stats:[['Pontos',e.scores?.[s.ownerId]||0]],rows:[['Equipe',mine?.name||'Sem equipe'],['Posição da equipe',mine&&ranks.some(t=>t.id===mine.id)?(ranks.findIndex(t=>t.id===mine.id)+1)+'º':'—']]});
-  else if(page==='ranking')card=addCard(box,{kind:'Ranking',title:e.name,subtitle:'CLASSIFICAÇÃO GERAL',stats,rows:ranks.slice(0,10).map((t,i)=>[(i+1)+'º   '+t.name,t.points+' pts'])});
-  else card=addCard(box,{kind:'Menu da gincana',title:e.name,subtitle:statuses[e.status]||'Gincana',stats,rows:[['Inscrições',e.enrollment?.open?'Abertas':'Fechadas']]});
+  if(page==='profile' && s.private)card=addCard(box,{guild:s.guild,kind:'Perfil',title:s.username||'Participante',subtitle:profile.label,stats:[['Pontos',e.scores?.[s.ownerId]||0]],rows:[['Equipe',mine?.name||'Sem equipe'],['Posição da equipe',mine&&ranks.some(t=>t.id===mine.id)?(ranks.findIndex(t=>t.id===mine.id)+1)+'º':'—']]});
+  else if(page==='ranking')card=addCard(box,{guild:s.guild,kind:'Ranking',title:e.name,subtitle:'CLASSIFICAÇÃO GERAL',stats,rows:ranks.slice(0,10).map((t,i)=>[(i+1)+'º   '+t.name,t.points+' pts',topPortraits(e,t.id)])});
+  else card=addCard(box,{guild:s.guild,kind:'Menu da gincana',title:e.name,subtitle:statuses[e.status]||'Gincana',stats,rows:[['Inscrições',e.enrollment?.open?'Abertas':'Fechadas']]});
  }
  const add=value=>box.addTextDisplayComponents(text(value));
  const finish=()=>{const body=payload(footer(box,s));return page==='notice'&&s.noticeMedia?withPublicationMedia(body,s.noticeMedia,{guildId:s.guildId,eventId:e.id}):{...body,attachments:[],...(card?{files:[card]}:{})};};

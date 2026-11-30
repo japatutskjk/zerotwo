@@ -1,3 +1,4 @@
+import {topPortraits} from './cardPortraits.js';
 import {addCard} from './imageCard.js';
 import {discordTime} from './discordTime.js';
 import {randomUUID,createHash} from 'node:crypto';
@@ -17,11 +18,11 @@ export function changeBoard(guildId,eventId,fn){return operation({},()=>changeEv
 const safe=value=>escapeMarkdown(String(value)).slice(0,90);
 const digest=value=>createHash('sha256').update(value).digest('hex').slice(0,24);
 const reference=(guildId,eventId,generation)=>`Zero Two • placar ${digest(guildId+':'+eventId+':'+generation)}`;
-export function scoreboardPayload(event,{snapshot=event,now=Date.now(),previous=[],frozen=false,generation=0,guildId='',guildIcon}={}){
+export function scoreboardPayload(event,{snapshot=event,now=Date.now(),previous=[],frozen=false,generation=0,guildId='',guild,guildIcon}={}){
  const list=ranking(snapshot),positions=new Map(previous.map((t,i)=>[t.id,i])),leader=list[0]?.points||0;
  const rows=list.slice(0,10).map((t,i)=>{const prior=positions.get(t.id),move=prior===undefined?'':prior>i?` ↑${prior-i}`:prior<i?` ↓${i-prior}`:' ·';return `${['🥇','🥈','🥉'][i]||`${i+1}º`} **#${t.number} ${safe(t.name)}** — **${t.points} pts**${move}${i?` · ${leader-t.points} do líder`:''}`;});
  const box=decoratedContainer({guildIcon},'## 🏆 ZERO TWO • RANKING').addTextDisplayComponents(text(`**${safe(event.name)}** · ${frozen?'🔒 Placar congelado':({preparation:'Preparação',running:'Em andamento',paused:'Pausado',finished:'Finalizado',archived:'Arquivado'})[event.status]||event.status}\n${snapshot.teams.length} equipes · ${snapshot.teams.reduce((n,t)=>n+t.members.length,0)} participantes\n${rows.join('\n')||(frozen?'Nenhuma classificação publicada antes do congelamento.':'Nenhuma equipe criada.')}\n-# ${frozen?'Valores da última publicação confirmada.\n-# ':''}Atualizado em ${discordTime(now)}\n-# # identifica o número fixo da equipe; a posição muda com a classificação.`));
- const file=addCard(box,{kind:'Ranking',title:event.name,subtitle:frozen?'CLASSIFICAÇÃO CONGELADA':'CLASSIFICAÇÃO GERAL',stats:[['Equipes',list.length],['Participantes',snapshot.teams.reduce((n,t)=>n+t.members.length,0)]],rows:list.slice(0,10).map((t,i)=>[(i+1)+'º   '+t.name,t.points+' pts'])});
+ const file=addCard(box,{guild:guild,kind:'Ranking',title:event.name,subtitle:frozen?'CLASSIFICAÇÃO CONGELADA':'CLASSIFICAÇÃO GERAL',stats:[['Equipes',list.length],['Participantes',snapshot.teams.reduce((n,t)=>n+t.members.length,0)]],rows:list.slice(0,10).map((t,i)=>[(i+1)+'º   '+t.name,t.points+' pts',topPortraits(event,t.id,{snapshot})])});
  box.addActionRowComponents(row(new ButtonBuilder().setCustomId(`sb1:${event.id}:open`).setLabel('🏆 Ranking completo').setStyle(ButtonStyle.Primary),new ButtonBuilder().setCustomId(reference(guildId,event.id,generation)).setLabel('Placar ao vivo').setStyle(ButtonStyle.Secondary).setDisabled(true)));
  box.addTextDisplayComponents(text(`-# Comando executado por: Zero Two • atualização automática`));
  return{components:[box],files:[file],attachments:[],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}};
@@ -91,7 +92,7 @@ export async function processScoreboard(guild,eventId,{now=Date.now()}={}){
   const frozen=isRankingFrozen({...event,scoreboard:{...board,freezeOnPause:config.rankingFreezeOnPause!==false}});
   if(frozen&&board.frozenRendered&&message){changeBoard(guild.id,eventId,e=>{boardTask(e).status='waiting_freeze';});return{frozen:true};}
   const capture=snapshot(event),version=event.version||0,visible=frozen?board.snapshot||{...capture,teams:[],scores:{}}:capture;
-  const payload=scoreboardPayload(event,{snapshot:visible,now,previous:board.positions||[],frozen,generation:board.generation||0,guildId:guild.id,guildIcon:guild.iconURL?.({extension:'png',size:128})});
+  const payload=scoreboardPayload(event,{snapshot:visible,now,previous:board.positions||[],frozen,generation:board.generation||0,guildId:guild.id,guild,guildIcon:guild.iconURL?.({extension:'png',size:128})});
   if(message){const {flags,...edit}=payload;await message.edit(edit);}
   else{
    if(!board.creation)changeBoard(guild.id,eventId,e=>{e.scoreboard.creation={startedAt:new Date(now).toISOString(),nonce:digest(guild.id+':'+event.id+':'+(board.generation||0))};});
