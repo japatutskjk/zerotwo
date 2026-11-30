@@ -13,7 +13,7 @@ import {userError} from '../../services/chatPrompt.js';
 import {decoratedContainer,text,row} from '../../services/panels.js';
 
 const inFlight=new Set();
-const cardRevision=4;
+const cardRevision=5;
 const eventFor=(guildId,eventId)=>readEvents(guildId).find(e=>e.id===eventId);
 export function changeBoard(guildId,eventId,fn){return operation({},()=>changeEvents(guildId,events=>{const event=events.find(e=>e.id===eventId);if(!event)throw userError('Evento não encontrado.');return fn(event);}));}
 const safe=value=>escapeMarkdown(String(value)).slice(0,90);
@@ -22,7 +22,7 @@ const reference=(guildId,eventId,generation)=>`Zero Two • placar ${digest(guil
 export function scoreboardPayload(event,{snapshot=event,now=Date.now(),previous=[],frozen=false,generation=0,guildId='',guild,guildIcon}={}){
  const list=ranking(snapshot),positions=new Map(previous.map((t,i)=>[t.id,i])),leader=list[0]?.points||0;
  const rows=list.slice(0,10).map((t,i)=>{const prior=positions.get(t.id),move=prior===undefined?'':prior>i?` ↑${prior-i}`:prior<i?` ↓${i-prior}`:' ·';return `${['🥇','🥈','🥉'][i]||`${i+1}º`} **#${t.number} ${safe(t.name)}** — **${t.points} pts**${move}${i?` · ${leader-t.points} do líder`:''}`;});
- const box=decoratedContainer({guildIcon},'## 🏆 ZERO TWO • RANKING').addTextDisplayComponents(text(`**${safe(event.name)}** · ${frozen?'🔒 Placar congelado':({preparation:'Preparação',running:'Em andamento',paused:'Pausado',finished:'Finalizado',archived:'Arquivado'})[event.status]||event.status}\n${snapshot.teams.length} equipes · ${snapshot.teams.reduce((n,t)=>n+t.members.length,0)} participantes\n${rows.join('\n')||(frozen?'Nenhuma classificação publicada antes do congelamento.':'Nenhuma equipe criada.')}\n-# ${frozen?'Valores da última publicação confirmada.\n-# ':''}Atualizado em ${discordTime(now)}\n-# # identifica o número fixo da equipe; a posição muda com a classificação.`));
+ const box=decoratedContainer({guildIcon},'## 🏆 ZERO TWO • RANKING').addTextDisplayComponents(text(`**${safe(event.name)}** · ${frozen?'🔒 Placar congelado':({preparation:'Preparação',running:'Em andamento',paused:'Pausado',finished:'Finalizado',archived:'Arquivado'})[event.status]||event.status}\n${snapshot.teams.length} equipes · ${snapshot.teams.reduce((n,t)=>n+t.members.length,0)} participantes\n${rows.join('\n')||(frozen?'Nenhuma classificação publicada antes do congelamento.':'Nenhuma equipe criada.')}\n-# ${frozen?'Valores da última publicação confirmada.\n-# ':''}Atualizado em ${discordTime(now)}`));
  const file=addCard(box,{guild:guild,kind:'Ranking',title:event.name,subtitle:frozen?'CLASSIFICAÇÃO CONGELADA':'CLASSIFICAÇÃO GERAL',stats:[['Equipes',list.length],['Participantes',snapshot.teams.reduce((n,t)=>n+t.members.length,0)]],rows:list.slice(0,10).map((t,i)=>[(i+1)+'º   '+t.name,t.points+' pts',topPortraits(event,t.id,{snapshot})])});
  box.addActionRowComponents(row(new ButtonBuilder().setCustomId(`sb1:${event.id}:open`).setLabel('🏆 Ranking completo').setStyle(ButtonStyle.Primary),new ButtonBuilder().setCustomId(reference(guildId,event.id,generation)).setLabel('Placar ao vivo').setStyle(ButtonStyle.Secondary).setDisabled(true)));
  box.addTextDisplayComponents(text(`-# Comando executado por: Zero Two • atualização automática`));
