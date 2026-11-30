@@ -1,3 +1,4 @@
+import {addCard} from './imageCard.js';
 import {emoji} from '../../services/emojis.js';
 import {gincanaProfile} from './profile.js';
 import {stateLabel,kindLabel,dateLabel} from './presentation.js';
@@ -25,6 +26,7 @@ export function buildScreen(s) {
  if(page==='home'&&event?.gincanaFlowVersion===1){const profile=gincanaProfile(s.guild||{id:s.guildId},s.ownerId,event,{admin:s.access==='admin'}),box=decoratedContainer({...s,noMedia:true},'# 🏆 Gincana',`Visualizando como: ${profile.label}`);box.addTextDisplayComponents(text('Continue no seu painel pessoal para ver equipes, inscrições e os cinco desafios.'));box.addActionRowComponents(row(button(s,'fivehome','✨ Abrir meu painel',ButtonStyle.Primary)));return payload(footer(box,s));}
  const visibleRanking=(e,kind,teamId)=>displayRanking(e,kind,teamId,!!(s.private&&s.access==='admin'));
  const shownPoints=t=>isRankingFrozen(event)&&!(s.private&&s.access==='admin')?(visibleRanking(event).find(r=>r.id===t.id)?.points??'oculto'):teamPoints(event,t);
+ let card;
  let box=decoratedContainer(s,`## ${page==='home'?'🏆 ZERO TWO • GINCANA':titles[page]||'🏆 GINCANA'}`);
  if(!readGincanaConfig(s.guildId).enabled)return payload(footer(box.addTextDisplayComponents(text('🔴 Gincana desativada. Reabra após a ativação.')),s));
  if(page==='home') {
@@ -81,6 +83,7 @@ export function buildScreen(s) {
   pagination(s,box,part,'memberprev','membernext');back(s,box,'teams');
  } else if(page==='ranking') {
   const list=visibleRanking(event,s.rankingKind||'equipes',s.rankingTeamId),part=paginate(list,s.rankPage||0);s.rankPage=part.page;
+  card=addCard(box,{kind:'Ranking',title:event?.name||'Gincana',subtitle:s.rankingKind==='membros'?'CLASSIFICAÇÃO INDIVIDUAL':'CLASSIFICAÇÃO POR EQUIPE',stats:[['Página',(part.page+1)+'/'+part.pages]],rows:part.items.map((item,i)=>[(part.page*10+i+1)+'º   '+(item.name||'Participante'),item.points+' pts'])});
   box.addTextDisplayComponents(text(`**${event?short(event.name):'Nenhum evento'}** · ${statusNames[event?.status]||'—'}\n**${s.rankingKind==='membros'?'Participantes atuais':'Equipes'}:** ${part.total} · página ${part.page+1}/${part.pages}\n${part.items.map((item,i)=>`${rankMark(part.page*10+i)} ${part.page*10+i+1}º ${item.number?`#${item.number} • ${short(item.name,28)}`:publicUserLabel(event,item.id,s.access==='admin')} — **${item.points} pts**`).join('\n')||'Nenhum resultado disponível.'}\n-# Atualizado em ${stamp()}\n-# Desempate: ${s.rankingKind==='membros'?'ID do usuário':'menor número fixo da equipe'}. Sem equipe não entra no ranking individual.`));
   controls(s,box);box.addActionRowComponents(row(button(s,'rankequipes','👥 Equipes'),button(s,'rankmembros','👤 Membros')));pagination(s,box,part,'rankprev','ranknext');back(s,box);
  } else if(page==='points') {
@@ -129,7 +132,7 @@ export function buildScreen(s) {
   const c=readGincanaConfig(s.guildId);
   box.addTextDisplayComponents(text(`**Consulta**\n\`zero.gincana inscricoes\` · participar, desistir e consultar fila em privado\n\`zero.gincana\` · \`zero.gincana equipes\` · \`zero.gincana meu\`\n\`zero.gincana equipe <nome|#>\`\n\`zero.gincana ranking equipes|membros\`\n\`zero.gincana missao listar\`\n\n${s.access==='admin'?'**Gestão**\n`zero.gincana inscricoes abrir|fechar|listar|sortear|espera|exportar`\n`zero.gincana evento editar <id>` · `zero.gincana evento reabrir <id>`\n`zero.gincana evento modelo myroth` · prévia e confirmação do dono\n`zero.gincana criar <nome>`\n`zero.gincana pontos add|remover <alvo> <n>`\n`zero.gincana pontos bonus|bonusremover <equipe> <n>`\n`zero.gincana evento criar Nome` · `zero.gincana evento iniciar`\n`zero.gincana missao criar "Título" <pontos>`\n\n':''}Pontos de equipe: +10 × 3 pessoas = +30. Bônus de equipe: +10 no total.\nCanais: ${c.commandChannels.mode==='all'?'todos':c.commandChannels.ids.slice(0,8).map(id=>`<#${id}>`).join(', ')||'nenhum'}\nEvento: ${statusNames[event?.status]||'Nenhum'}\nCatálogo completo: \`zero.ajuda\`.`));controls(s,box);back(s,box);
  }
- return payload(footer(box,s));
+ return {...payload(footer(box,s)),attachments:[],...(card?{files:[card]}:{})};
 }
 const titles={teams:'👥 GINCANA • EQUIPES',team:'👥 GINCANA • EQUIPE',ranking:'🏆 GINCANA • RANKING',points:'⭐ GINCANA • PONTUAÇÃO',history:'📜 GINCANA • HISTÓRICO',missions:'🎯 GINCANA • MISSÕES',mission:'🎯 GINCANA • MISSÃO',events:'📅 GINCANA • EVENTOS',eventhistory:'📚 GINCANA • ENCERRAMENTOS',summary:'📊 GINCANA • RESUMO',confirm:'⚠️ GINCANA • CONFIRMAÇÃO',help:'❔ GINCANA • AJUDA'};
 export function form(s,action,title,fields,token='') {

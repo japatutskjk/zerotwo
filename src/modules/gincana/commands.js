@@ -149,13 +149,13 @@ export async function executeCommand(message,args=[]){
    else if(!['equipes','membros'].includes(mode))throw userError('Use `zero.gincana ranking [equipes|membros|equipe <nome ou #>]`.');
    const s=await newScreen(message,{page:'ranking',rankingKind,rankingTeamId});
    const publicId=randomUUID().slice(0,12);publications.set(publicId,{guildId:message.guildId,channelId:message.channelId||message.channel?.id,eventId:event?.id,rankingKind,rankingTeamId,expires:Date.now()+3_600_000});
-   const raw=buildScreen(s).components[0].toJSON();
+   const screen=buildScreen(s),raw=screen.components[0].toJSON();
    // A prévia é estática. A navegação passa para uma sessão privada independente.
    raw.components=raw.components.filter(component=>component.type!==1);
    const footerComponent=raw.components.pop();
    const box=new ContainerBuilder(raw).addActionRowComponents(row(new ButtonBuilder().setCustomId(`g2pub:${publicId}`).setLabel('🏆 Abrir ranking completo').setStyle(ButtonStyle.Primary)));
    box.addTextDisplayComponents(footerComponent);
-   await message.channel.send({...payload(box),flags:v2});return;
+   await message.channel.send({...payload(box),files:screen.files,flags:v2});return;
   }
   if(action==='missao'){
    const [sub,...tail]=rest;const verb=sub?.toLowerCase()||'listar';

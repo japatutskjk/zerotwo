@@ -1,3 +1,4 @@
+import {addCard} from './imageCard.js';
 import {notificationStats} from './notificationService.js';
 import {addPublicationGallery,withPublicationMedia} from './publicationMedia.js';
 import {escapeMarkdown,StringSelectMenuBuilder,ChannelSelectMenuBuilder,UserSelectMenuBuilder,ChannelType} from 'discord.js';
@@ -21,8 +22,15 @@ export function buildFivePanel(s){
  const titles={home:'Gincana',teams:'As cinco equipes',team:'Sua próxima equipe',signup:'Inscrições',mine:'Minha inscrição',requests:'Pedidos para a equipe',days:'Cinco dias de desafios',channels:'Canais da gincana',presenters:'Apresentadores',publications:'Pistas e avisos',notice:'Escrever aviso',confirm:'Revisar alteração',leadership:'Líder e vice',ranking:'Ranking'};
  const profile=s.profile||gincanaProfile(s.guild||{id:s.guildId},s.ownerId,e,{admin});
  const box=decoratedContainer({...s,noMedia:true,kind:'g2',page:page==='home'?'home':page},`# ${emoji('trofeurosa')} ${titles[page]||'Gincana'}`,page==='home'?`Visualizando como: ${profile.label}${profile.simulated?' · Simulação':''}`:'');
+ let card;
+ if(e && ['home','profile','ranking'].includes(page)){
+  const teams=e.teams, ranks=displayRanking(e), stats=[['Equipes',teams.length],['Participantes',teams.reduce((n,t)=>n+t.members.length,0)]];
+  if(page==='profile' && s.private)card=addCard(box,{kind:'Perfil',title:s.username||'Participante',subtitle:profile.label,stats:[['Pontos',e.scores?.[s.ownerId]||0]],rows:[['Equipe',mine?.name||'Sem equipe'],['Posição da equipe',mine&&ranks.some(t=>t.id===mine.id)?(ranks.findIndex(t=>t.id===mine.id)+1)+'º':'—']]});
+  else if(page==='ranking')card=addCard(box,{kind:'Ranking',title:e.name,subtitle:'CLASSIFICAÇÃO GERAL',stats,rows:ranks.slice(0,10).map((t,i)=>[(i+1)+'º   '+t.name,t.points+' pts'])});
+  else card=addCard(box,{kind:'Menu da gincana',title:e.name,subtitle:statuses[e.status]||'Gincana',stats,rows:[['Inscrições',e.enrollment?.open?'Abertas':'Fechadas']]});
+ }
  const add=value=>box.addTextDisplayComponents(text(value));
- const finish=()=>{const body=payload(footer(box,s));return page==='notice'&&s.noticeMedia?withPublicationMedia(body,s.noticeMedia,{guildId:s.guildId,eventId:e.id}):{...body,attachments:[]};};
+ const finish=()=>{const body=payload(footer(box,s));return page==='notice'&&s.noticeMedia?withPublicationMedia(body,s.noticeMedia,{guildId:s.guildId,eventId:e.id}):{...body,attachments:[],...(card?{files:[card]}:{})};};
  const controls=(...v)=>box.addActionRowComponents(row(...v));
  const back=()=>controls(b(s,'home','🏠 Início'),b(s,'refresh','🔄 Atualizar'));
  if(!s.private){add('Abra seu painel pessoal para acompanhar a gincana. A preparação e as solicitações ficam privadas.');controls(b(s,'open','✨ Abrir meu painel',ButtonStyle.Primary));return finish();}
@@ -46,7 +54,9 @@ export function buildFivePanel(s){
  if(page==='confirm'){
   add(s.pending?.summary||'Esta confirmação expirou. Volte ao início.');controls(b(s,'confirm','✅ Confirmar',s.pending?.danger?ButtonStyle.Danger:ButtonStyle.Success),b(s,'cancel','↩️ Cancelar'));return finish();
  }
+ if(page==='profile'){add('Consulte sua equipe, pontuação e posição atual.');back();return finish();}
  if(page==='home'){
+  controls(b(s,'profile','Meu perfil'));
   add(`**${safe(e.name)}** · ${statuses[e.status]}\n> ${admin?'Prepare as equipes, publique as inscrições e apresente os desafios.':'Escolha sua equipe e participe de cinco dias de desafios.'}`);
   add(`${emoji('friends')} **Equipes:** ${e.teams.length}/5 · **Líderes:** ${e.teams.filter(t=>t.leaderId).length}/5\n${emoji('user')} **Sua equipe:** ${mine?safe(mine.name):'Ainda não escolhida'}\n${emoji('receipt')} **Inscrições:** ${e.enrollment.open?'Abertas':'Fechadas'}`);
   separator(box);
