@@ -14,7 +14,7 @@ export const updateMember = (guildId,eventId,target,action,userId) => managed(()
   if(action!=='remove'){
     const event=readEvents(guildId).find(e=>e.id===eventId),team=legacy.findTeam(event,target);
     assertTransfer(event,userId,team.id);
-    if(!team.members.includes(userId)&&team.members.length>=capacity(guildId))throw userError('A equipe atingiu o limite configurado de integrantes.');
+    if(!team.members.includes(userId)&&team.members.length>=(team.maxMembers??capacity(guildId)))throw userError('A equipe atingiu o limite configurado de integrantes.');
   }
   return legacy.updateMember(guildId,eventId,target,action,userId);
 });
@@ -34,7 +34,7 @@ export function transferMember(guildId, eventId, source, userId, destination) {
   return mutate(guildId, eventId, event => {
     const from = legacy.findTeam(event, source), to = legacy.findTeam(event, destination);
     if (from.id === to.id || !from.members.includes(userId)) throw userError('Confira a equipe de origem e o integrante.');
-    if (to.members.length >= capacity(guildId)) throw userError('O destino atingiu o limite configurado de integrantes (máximo 50).');
+    if (to.members.length >= (to.maxMembers??capacity(guildId))) throw userError('O destino atingiu o limite configurado de integrantes (máximo 50).');
     assertTransfer(event,userId,to.id);
     from.members = from.members.filter(id => id !== userId);
     if (from.leaderId === userId) from.leaderId = null;

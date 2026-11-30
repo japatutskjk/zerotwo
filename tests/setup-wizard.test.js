@@ -42,9 +42,10 @@ test('Setup/cancelar coleta e confirmação não cria edição nem equipe',async
 test('Setup/lista por vírgulas cria quatro equipes distintas após confirmar',async()=>{
  const s=setup();await infrastructure(s);let panel=await step(s,await open(s),'teams');
  panel=(await chat(s,panel,'newevent','Teste de lista')).p;panel=screen(await click(s,panel,'confirm'));
- panel=(await chat(s,panel,'newteam','azul, laranja, verde, amarelo')).p;
+ panel=(await chat(s,panel,'newteam','azul, laranja, verde, amarelo | 8')).p;
  assert.equal(domain.getEvent(s.g.id).teams.length,0);
  await click(s,panel,'confirm');
+ assert.ok(domain.getEvent(s.g.id).teams.every(team=>team.maxMembers===8));
  assert.deepEqual(domain.getEvent(s.g.id).teams.map(team=>team.name),['azul','laranja','verde','amarelo']);
 });
 test('Setup/edição trocada após o prompt impede criar equipe no evento errado',async()=>{const s=setup();events.createEvent(s.g.id,'Original');const p=await step(s,await open(s),'teams'),prepared=(await chat(s,p,'newteam','Equipe pendente')).p;events.createEvent(s.g.id,'Outra');const denied=await click(s,prepared,'confirm');assert.match(denied.out.at(-1).content,/edição corrente mudou/);assert.equal(domain.getEvent(s.g.id).teams.length,0);});

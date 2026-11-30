@@ -128,13 +128,13 @@ export async function handleFiveInteraction(i){
   else if(action==='removenoticeimage'){staffOnly(a);s.noticeMedia=null;s.fivePage='notice';}
   else if(modal){
    if(action==='new'){await i.showModal(form(s,action,[['name','Nome da gincana',80,'']]));return true;}
-   if(action==='createteams'){const e=event(s),remaining=5-e.teams.length;if(remaining<1)throw userError('As cinco equipes já foram criadas.');await i.showModal(form(s,action,Array.from({length:remaining},(_,n)=>[`name${n}`,`Nome da equipe ${e.teams.length+n+1}`,60,''])));return true;}
+   if(action==='createteams'){const e=event(s),remaining=5-e.teams.length;if(remaining<1)throw userError('As cinco equipes já foram criadas.');await i.showModal(form(s,action,[['names','Equipes separadas por vírgula',304,''],['limit','Máximo de membros por equipe (1 a 50)',2,String(a.config.maxMembersPerTeam)]]));return true;}
    if(!a.config.publicationChannelId){s.resume='notice';if(!ctx.owner)throw userError('O dono precisa escolher o canal em `zero.gincana canais` → Avisos gerais → Salvar canais.');s.fivePage='channels';await i.update(buildFivePanel(s));return true;}
    s.noticeChannelId=a.config.publicationChannelId;await i.showModal(form(s,action,[['body','Texto do aviso',1500,s.noticeDraft||'']]));return true;
   }else if(action==='input'){
    const f=s.form;if(!f||f.token!==target||Date.now()>f.expires)throw userError('Formulário expirado. Abra novamente pelo painel.');s.form=null;staffOnly(a);
    if(f.kind==='new'){openFiveGincana(i.guildId,i.fields.getTextInputValue('name'),ctx);s.eventId=event(s).id;s.fivePage='teams';s.notice='Gincana aberta. Agora crie as cinco equipes.';}
-   else if(f.kind==='createteams'){if(JSON.stringify(f.teamIds)!==JSON.stringify(event(s).teams.map(t=>t.id)))throw userError('As equipes mudaram enquanto o formulário estava aberto. Atualize o painel e abra Criar equipes novamente.');const names=Array.from({length:f.fieldCount},(_,n)=>i.fields.getTextInputValue(`name${n}`));createFiveTeams(i.guildId,s.eventId,names,ctx);await flushFive(i.guild);s.fivePage='teams';s.notice='Equipes salvas. Os cargos, chats e canais de solicitações são criados automaticamente.';if(s.resume==='publish')await publish(i,s,{...ctx,operationId:ctx.operationId+':publish'});}
+   else if(f.kind==='createteams'){if(JSON.stringify(f.teamIds)!==JSON.stringify(event(s).teams.map(t=>t.id)))throw userError('As equipes mudaram enquanto o formulário estava aberto. Atualize o painel e abra Criar equipes novamente.');const names=i.fields.getTextInputValue('names').split(',');createFiveTeams(i.guildId,s.eventId,names,ctx,i.fields.getTextInputValue('limit'));await flushFive(i.guild);s.fivePage='teams';s.notice='Equipes salvas. Os cargos, chats e canais de solicitações são criados automaticamente.';if(s.resume==='publish')await publish(i,s,{...ctx,operationId:ctx.operationId+':publish'});}
    else if(f.kind==='writenotice'){s.noticeDraft=i.fields.getTextInputValue('body').trim();s.fivePage='notice';s.notice=null;}
    else throw userError('Formulário inválido.');
   }else if(action==='channel'){if(!['registration','mission','publication'].includes(target))throw userError('Canal inválido.');s.channelDraft??={};s.channelDraft[target]=i.values[0];}
@@ -212,7 +212,20 @@ export async function handleFiveCommand(message,args=[]){
  if(action==='abrir'){staffOnly(a);if(!rest.length){await openFiveEntry(message);return true;}openFiveGincana(message.guildId,rest.join(' '),ctx);await openFiveEntry(message,{fivePage:'teams'});return true;}
  if(action==='canais'||action==='apresentadores'){ownerOnly(message);await openFiveEntry(message,{fivePage:action==='canais'?'channels':'presenters'});return true;}
  if(action==='criar'||action==='equipe'&&rest[0]==='criar'){
-  staffOnly(a);if(!fiveMode(e))throw userError('Primeiro abra a gincana: `zero.gincana abrir <nome>`.');const name=(action==='criar'?rest:rest.slice(1)).join(' ');if(!name)throw userError('Use `zero.gincana equipe criar <nome>`. O painel também permite criar as cinco equipes de uma vez.');createFiveTeams(message.guildId,e.id,[name],ctx);await flushFive(message.guild);await openFiveEntry(message,{fivePage:'teams'});return true;
+  staffOnly(a);if(!fiveMode(e))throw userError('Primeiro abra a gincana: `zero.gincana abrir <nome>`.');const name=(action==='criar'?rest:rest.slice(1)).join(' ');if(!name)throw userError('Use `zero.gincana equipe criar <nome>`. O painel também permite criar as cinco equipes de uma vez.');const [teamList,limit,...extra]=name.split('|');if(extra.length)throw userError('Use zero.gincana equipe criar Azul, Verde | 10');createFiveTeams(message.guildId,e.id,teamList.split(','),ctx,limit?.trim());await flushFive(message.guild);await openFiveEntry(message,{fivePage:'teams'});return true;
+ }
+ if(action==='solicitacoes' && ['aceitar','recusar'].includes(rest[0])){
+  if(!e || rest.length!==2)throw userError('Use zero.gincana solicitacoes aceitar|recusar <ID do pedido>.');
+  const state={guildId:message.guildId,eventId:e.id};
+  const result=await decide(message,state,rest[1],rest[0]==='aceitar',ctx);
+  await reply(result.status==='accepted'?'Pedido aceito.':'Situação do pedido: '+result.status);return true;
+ }
+ if(['inscricao','inscricoes'].includes(action) && rest[0]==='cancelar'){
+  if(!e)throw userError('A gincana ainda não abriu.');
+  const pending=e.enrollment.requests.find(r=>r.userId===message.author.id&&r.status==='pending');
+  if(!pending)throw userError('Você não tem pedido pendente.');
+  cancelFiveRequest(message.guildId,e.id,pending.id,ctx);await flushFive(message.guild);
+  await reply('Pedido cancelado.');return true;
  }
  if(action==='equipe')return false;
  if(['inscricao','inscricoes'].includes(action)&&!a.admin&&!rest.length){await openFiveEntry(message,{fivePage:'mine'});return true;}

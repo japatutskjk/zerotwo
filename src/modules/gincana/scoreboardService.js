@@ -20,6 +20,13 @@ export function scoreboardPayload(event,{snapshot=event,now=Date.now(),previous=
  const list=ranking(snapshot),positions=new Map(previous.map((t,i)=>[t.id,i])),leader=list[0]?.points||0;
  const rows=list.slice(0,10).map((t,i)=>{const prior=positions.get(t.id),move=prior===undefined?'':prior>i?` ↑${prior-i}`:prior<i?` ↓${i-prior}`:' ·';return `${['🥇','🥈','🥉'][i]||`${i+1}º`} **#${t.number} ${safe(t.name)}** — **${t.points} pts**${move}${i?` · ${leader-t.points} do líder`:''}`;});
  const box=decoratedContainer({guildIcon},'## 🏆 ZERO TWO • RANKING').addTextDisplayComponents(text(`**${safe(event.name)}** · ${frozen?'🔒 Placar congelado':({preparation:'Preparação',running:'Em andamento',paused:'Pausado',finished:'Finalizado',archived:'Arquivado'})[event.status]||event.status}\n${snapshot.teams.length} equipes · ${snapshot.teams.reduce((n,t)=>n+t.members.length,0)} participantes\n${rows.join('\n')||(frozen?'Nenhuma classificação publicada antes do congelamento.':'Nenhuma equipe criada.')}\n-# ${frozen?'Valores da última publicação confirmada.\n-# ':''}Atualizado em ${discordTime(now)}\n-# # identifica o número fixo da equipe; a posição muda com a classificação.`));
+ if(list.length){
+   const top=list.slice(0,10);
+   const chart={type:'horizontalBar',data:{labels:top.map(t=>'Equipe #'+t.number),datasets:[{data:top.map(t=>t.points),backgroundColor:'#dc518a'}]},options:{legend:{display:false},scales:{xAxes:[{ticks:{beginAtZero:true}}]}}};
+   const url=new URL('https://quickchart.io/chart');
+   for(const [key,value] of Object.entries({c:JSON.stringify(chart),width:'720',height:String(85+top.length*40),backgroundColor:'white',format:'png'}))url.searchParams.set(key,value);
+   box.addMediaGalleryComponents(gallery=>gallery.addItems(item=>item.setURL(url.href).setDescription('Pontuação por número de equipe')));
+ }
  box.addActionRowComponents(row(new ButtonBuilder().setCustomId(`sb1:${event.id}:open`).setLabel('🏆 Ranking completo').setStyle(ButtonStyle.Primary),new ButtonBuilder().setCustomId(reference(guildId,event.id,generation)).setLabel('Placar ao vivo').setStyle(ButtonStyle.Secondary).setDisabled(true)));
  box.addTextDisplayComponents(text(`-# Comando executado por: Zero Two • atualização automática`));
  return{components:[box],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}};
@@ -133,7 +140,11 @@ export function startScoreboards(client,{clock=Date.now,setTimer=setTimeout,clea
  const pending=()=>[...client.guilds.cache.values()].flatMap(g=>readGincanaConfig(g.id).enabled?readEvents(g.id).filter(e=>e.scoreboard?.enabled&&['pending','error','processing'].includes(boardTask(e)?.status)).map(e=>boardTask(e)):[]);
  const schedule=(delay=250)=>{if(stopped)return;const when=clock()+Math.max(0,delay);if(timer&&wakeAt<=when)return;if(timer)clearTimer(timer);wakeAt=when;timer=setTimer(tick,Math.max(0,delay));timer?.unref?.();};
  const tick=async()=>{timer=null;wakeAt=Infinity;if(busy||stopped)return;busy=true;dirty=false;try{const jobs=[];for(const guild of client.guilds.cache.values())for(const event of readEvents(guild.id)){
-  if(!event.scoreboard?.enabled)continue;
+  if(!event.scoreboard?.enabled){
+    const config=readGincanaConfig(guild.id);
+    if(event.gincanaFlowVersion===1 && config.enabled && config.activeEventId===event.id && config.rankingChannelId && ['preparation','running'].includes(event.status)) requestScoreboard(guild.id,event.id);
+    continue;
+  }
   const cfg=readGincanaConfig(guild.id),fingerprint=JSON.stringify([cfg.rankingChannelId,cfg.rankingFreezeOnPause,cfg.enabled]);
   if(event.scoreboard.configFingerprint!==fingerprint)changeBoard(guild.id,event.id,e=>{e.scoreboard.configFingerprint=fingerprint;enqueueScoreboard(e,guild.id,{now:clock(),immediate:true});});
   jobs.push(()=>processScoreboard(guild,event.id,{now:clock()}));

@@ -30,7 +30,7 @@ export function openFiveGincana(gid,name,ctx){
  }));
  operation({type:'gincana-active'},()=>setGincanaConfig(gid,{activeEventId:id,gincanaFlowVersion:1,...(ctx.owner?{enabled:true}:{})}));return id;
 }
-export function createFiveTeams(gid,eid,names,ctx){
+export function createFiveTeams(gid,eid,names,ctx,limit){
  staff(ctx);if(!Array.isArray(names)||!names.length)throw userError('Informe o nome da equipe.');
  const palette=['#ef5350','#42a5f5','#66bb6a','#ffca28','#ab47bc'];
  return fiveWrite(gid,eid,{...ctx,provisioning:true,type:'gincana-teams-create'},(e,c)=>{
@@ -39,7 +39,9 @@ export function createFiveTeams(gid,eid,names,ctx){
  if(e.teams.length+names.length>5)throw userError('A gincana tem somente cinco equipes.');
   const clean=names.map(n=>cleanName(n).replace(/^equipe\s+/i,''));if(clean.some(n=>!n||n.length>60||/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(n)))throw userError('Use nomes de equipe com 1 a 60 caracteres, em uma linha.');
   const keys=[...e.teams.map(t=>normalizeName(t.name)),...clean.map(normalizeName)];if(new Set(keys).size!==keys.length)throw userError('As cinco equipes precisam ter nomes diferentes.');
-  const ids=[];for(const name of clean){const t={id:randomUUID(),number:e.nextTeamNumber++,name,members:[],leaderId:null,viceId:null,color:palette[e.teams.length],gincanaFlowVersion:1};e.teams.push(t);ids.push(t.id);}return ids;
+  const maxMembers = Number(limit ?? c.maxMembersPerTeam);
+  if (!Number.isInteger(maxMembers) || maxMembers < 1 || maxMembers > 50) throw userError('Escolha um limite de 1 a 50 membros por equipe.');
+  const ids=[];for(const name of clean){const t={id:randomUUID(),number:e.nextTeamNumber++,name,maxMembers,members:[],leaderId:null,viceId:null,color:palette[e.teams.length],gincanaFlowVersion:1};e.teams.push(t);ids.push(t.id);}return ids;
  });
 }
 export function publishFiveSignup(gid,eid,ctx,{renew=false}={}){staff(ctx);return fiveWrite(gid,eid,{...ctx,type:'gincana-enrollment-publish'},(e,c)=>{
@@ -57,7 +59,7 @@ export function requestFiveTeam(gid,eid,teamId,userId,kind,ctx){return fiveWrite
  const team=e.teams.find(t=>t.id===teamId),mine=e.teams.find(t=>t.members.includes(userId));if(!team)throw userError('Selecione uma das cinco equipes.');
  if(mine&&(mine.id!==teamId||kind==='member'))throw userError('Você já faz parte de uma equipe. Consulte seu painel em `zero.gincana`.');
  if(kind==='leader'&&team.leaderId)throw userError('Essa equipe já tem líder. Você pode solicitar entrada como integrante.');
- if(team.members.length>=c.maxMembersPerTeam&&!team.members.includes(userId))throw userError('Essa equipe está lotada. Escolha outra equipe.');
+ if(team.members.length>=(team.maxMembers??c.maxMembersPerTeam)&&!team.members.includes(userId))throw userError('Essa equipe está lotada. Escolha outra equipe.');
  const pending=e.enrollment.requests.find(r=>r.userId===userId&&r.status==='pending');if(pending){if(pending.teamId===teamId&&pending.kind===kind)return pending.id;throw userError('Você já tem uma solicitação em análise. Aguarde a resposta antes de escolher outra equipe.');}
  const id=randomUUID();e.enrollment.requests.push({id,userId,teamId,kind,status:'pending',at:new Date().toISOString()});return id;
 });}
@@ -66,7 +68,7 @@ export function decideFiveRequest(gid,eid,id,accept,ctx){return fiveWrite(gid,ei
  const leader=effectivePreview(gid,ctx.actorId)?['leader','vice'].includes(previewTeamRole(team,ctx.actorId)):[team.leaderId,team.viceId].includes(ctx.actorId);if(!ctx.admin&&(!leader||r.kind==='leader'))throw userError(r.kind==='leader'?'Somente administradores escolhem os cinco líderes.':'Somente o líder, vice ou um administrador desta gincana pode avaliar a solicitação.');
  if(r.status!=='pending')return {status:r.status,teamId:team.id};
  if(!e.enrollment.open||e.status!=='preparation')throw userError('As inscrições estão fechadas. Um administrador precisa reabri-las antes de aceitar ou recusar pedidos.');
- if(accept){const existing=e.teams.find(t=>t.members.includes(r.userId));if(existing&&existing.id!==team.id)throw userError('A pessoa já entrou em outra equipe.');if(!team.members.includes(r.userId)&&team.members.length>=c.maxMembersPerTeam)throw userError('A equipe está lotada.');if(r.kind==='leader'&&team.leaderId&&team.leaderId!==r.userId)throw userError('A vaga de líder já foi preenchida.');if(!team.members.includes(r.userId))team.members.push(r.userId);if(r.kind==='leader'){if(team.viceId===r.userId)team.viceId=null;team.leaderId=r.userId;for(const other of e.enrollment.requests)if(other.id!==r.id&&other.kind==='leader'&&other.teamId===team.id&&other.status==='pending'){other.status='closed';other.reason='Vaga de líder preenchida.';}}}
+ if(accept){const existing=e.teams.find(t=>t.members.includes(r.userId));if(existing&&existing.id!==team.id)throw userError('A pessoa já entrou em outra equipe.');if(!team.members.includes(r.userId)&&team.members.length>=(team.maxMembers??c.maxMembersPerTeam))throw userError('A equipe está lotada.');if(r.kind==='leader'&&team.leaderId&&team.leaderId!==r.userId)throw userError('A vaga de líder já foi preenchida.');if(!team.members.includes(r.userId))team.members.push(r.userId);if(r.kind==='leader'){if(team.viceId===r.userId)team.viceId=null;team.leaderId=r.userId;for(const other of e.enrollment.requests)if(other.id!==r.id&&other.kind==='leader'&&other.teamId===team.id&&other.status==='pending'){other.status='closed';other.reason='Vaga de líder preenchida.';}}}
  r.status=accept?'accepted':'rejected';r.decidedBy=ctx.actorId;r.decidedAt=new Date().toISOString();return {status:r.status,teamId:team.id,userId:r.userId};
 });}
 export function prepareFiveGame(gid,eid,key,ctx){staff(ctx);const spec=FIVE_GAMES.find(g=>g.key===key||g.kind===key);if(!spec)throw userError('Escolha Quiz, Caça às pistas, Anagrama, Memória ou Bingo.');const e=fiveEvent(gid,eid),day=e.days.find(d=>d.number===spec.day);if(day.gameId&&e.missions.some(m=>m.id===day.gameId))return day.gameId;const id=createGame(gid,eid,spec.kind,`Dia ${spec.day} • ${spec.name}`,{...ctx,operationId:ctx.operationId?ctx.operationId+':game':undefined});fiveWrite(gid,eid,{...ctx,operationId:ctx.operationId?ctx.operationId+':day':undefined,type:'gincana-game-day'},event=>{event.days.find(d=>d.number===spec.day).gameId=id;});return id;}

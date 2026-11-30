@@ -59,7 +59,7 @@ export function buildFivePanel(s){
   if(admin)add(e.teams.map(t=>`${emoji(t.provisionStatus==='ready'&&t.reviewChannelId?'confirmacao':'typing')} **${safe(t.name)}** · ${t.provisionStatus==='ready'&&t.reviewChannelId?'Cargos e canais prontos':'Preparando recursos'}`).join('\n')||'As equipes ainda não foram criadas.');back();
  }else if(page==='team'||page==='leadership'){
   const t=e.teams.find(t=>t.id===s.teamId)||mine;if(!t){add('Escolha uma equipe para continuar.');back();return finish();}
-  add(`## ${emoji('friends')} Equipe ${safe(t.name)}\n**Número:** ${t.number} · **Integrantes:** ${t.members.length}/${c.maxMembersPerTeam}\n**Líder:** ${t.leaderId?`<@${t.leaderId}>`:'Vaga disponível'} · **Vice:** ${t.viceId?`<@${t.viceId}>`:'Não escolhido'}`);
+  add(`## ${emoji('friends')} Equipe ${safe(t.name)}\n**Número:** ${t.number} · **Integrantes:** ${t.members.length}/${t.maxMembers??c.maxMembersPerTeam}\n**Líder:** ${t.leaderId?`<@${t.leaderId}>`:'Vaga disponível'} · **Vice:** ${t.viceId?`<@${t.viceId}>`:'Não escolhido'}`);
   if(page==='leadership'&&admin){add('Escolha alguém que já pertence à equipe. A mudança será confirmada antes de salvar.');for(const [slot,label]of [['leader','Líder'],['vice','Vice']])box.addActionRowComponents(row(new UserSelectMenuBuilder().setCustomId(customId(s,'leaderselect',slot)).setPlaceholder(`Escolher ${label.toLowerCase()}`).setMaxValues(1)));controls(b(s,'team','↩️ Equipe',ButtonStyle.Secondary,t.id));}
   else{
    if(mine?.id===t.id){if(t.textChannelId)add(`Seu espaço: <#${t.textChannelId}>\n> Conversem, acompanhem as pistas e preparem-se para os jogos.`);controls(b(s,'days','🎮 Ver desafios'),b(s,'ranking','🏆 Ranking'));}

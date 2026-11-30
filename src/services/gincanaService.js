@@ -57,7 +57,7 @@ function mutate(guildId, eventId, apply) {
     return apply(event);
   });
 }
-export function createTeam(guildId, input, eventId = getEvent(guildId)?.id) {
+export function createTeam(guildId, input, eventId = getEvent(guildId)?.id, maxMembers) {
   const name = cleanName(input);
   if (!name || name.length > 60 || /[\r\n]/.test(name)) throw userError('O nome precisa ter de 1 a 60 caracteres, em uma única linha.');
   return changeEvents(guildId, events => {
@@ -70,7 +70,7 @@ export function createTeam(guildId, input, eventId = getEvent(guildId)?.id) {
     if (event.teams.length >= teamLimit) throw userError('Limite de ' + teamLimit + ' equipes atingido.');
     if (event.teams.some(team => normalizeName(team.name) === normalizeName(name))) throw userError('Já existe uma equipe com esse nome.');
     numberTeams(event);
-    const team = { id: randomUUID(), number: event.nextTeamNumber++, name, leaderId: null, members: [], ...(event.gincanaFlowVersion===1?{gincanaFlowVersion:1}:{}) };
+    const team = { id: randomUUID(), number: event.nextTeamNumber++, name, ...(maxMembers ? {maxMembers} : {}), leaderId: null, members: [], ...(event.gincanaFlowVersion===1?{gincanaFlowVersion:1}:{}) };
     event.teams.push(team);
     return { eventId: event.id, teamId: team.id };
   });
@@ -94,7 +94,7 @@ export function updateMember(guildId, eventId, target, action, userId) {
     }
     if (event.teams.some(item => item.id !== team.id && item.members.includes(userId))) throw userError('Essa pessoa já está em outra equipe deste evento. Remova-a primeiro.');
     if (!team.members.includes(userId)) {
-      const limit = readGincanaConfig(guildId).maxMembersPerTeam ?? 50;
+      const limit = team.maxMembers ?? readGincanaConfig(guildId).maxMembersPerTeam ?? 50;
       if (team.members.length >= limit) throw userError('O limite é de ' + limit + ' membros por equipe.');
       team.members.push(userId);
     } else if (action === 'add') throw userError('Essa pessoa já está na equipe.');

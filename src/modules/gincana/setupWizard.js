@@ -58,16 +58,19 @@ export function buildSetupPanel(s){
 }
 export async function openSetupWizard(message){await requireSetupOwner(message.guild,message.author.id);ensureGuildDefaults(message.guildId);ensureSetupState(message.guild,message.author.id);const c=readGincanaConfig(message.guildId),s=sessionFrom(message,{step:c.enabled?'admins':'start'});s.message=await message.channel.send(buildSetupPanel(s));return s;}
 async function prepareChannel(i,s,id){const key=s.resourceKey,expected=configuredResource(readGincanaConfig(i.guildId),key);await validateSetupChannel(i.guild,key,id);await requireSetupOwner(i.guild,i.user.id);s.pending={kind:'bind',key,id,expected,summary:`Vincular ${setupResources.find(v=>v.key===key).name} ao canal/categoria ${id}?\nVínculo atual: ${expected||'nenhum'}. Nenhum recurso será apagado. Publicações antigas não mudam de mensagem automaticamente; pode ser necessário reparar pelo comando correspondente.`};}
-async function collect(i,s,kind){await askInChat(i,kind==='channelid'?'Envie o ID do canal/categoria selecionado.':'Envie o nome '+(kind==='newevent'?'da edição (até 80 caracteres).':'de cada equipe separado por vírgula (até 60 caracteres por nome). Exemplo: Azul, Laranja, Verde, Amarelo.'),async value=>{const currentConfig=await requireSetupOwner(i.guild,i.user.id);if(kind!=='channelid'&&!currentConfig.enabled)throw userError('A gincana foi desativada. Ative para criar edição/equipe.');if(s.expires<Date.now())throw userError('Assistente expirado. Use `zero.config automatica`.');if(kind==='channelid'){await prepareChannel(i,s,value.replace(/^<#(\d+)>$/,'$1'));}else if(kind==='newteam'){
+async function collect(i,s,kind){await askInChat(i,kind==='channelid'?'Envie o ID do canal/categoria selecionado.':'Envie o nome '+(kind==='newevent'?'da edição (até 80 caracteres).':'de cada equipe separado por vírgula (até 60 caracteres por nome). Informe também o limite por equipe após |. Exemplo: Azul, Laranja | 10.'),async value=>{const currentConfig=await requireSetupOwner(i.guild,i.user.id);if(kind!=='channelid'&&!currentConfig.enabled)throw userError('A gincana foi desativada. Ative para criar edição/equipe.');if(s.expires<Date.now())throw userError('Assistente expirado. Use `zero.config automatica`.');if(kind==='channelid'){await prepareChannel(i,s,value.replace(/^<#(\d+)>$/,'$1'));}else if(kind==='newteam'){
     const event=getEvent(i.guildId);
     if(!event||['finished','archived'].includes(event.status))throw userError('Falta uma edição editável. Use Criar edição no assistente.');
-    const names=value.split(',').map(part=>cleanName(part));
+    const [list, rawLimit, ...extra] = value.split('|');
+    const limit = Number(rawLimit?.trim() ?? currentConfig.maxMembersPerTeam);
+    if(extra.length || !Number.isInteger(limit) || limit<1 || limit>50)throw userError('Use Azul, Verde | 10 com um limite de 1 a 50 membros.');
+    const names=list.split(',').map(part=>cleanName(part));
     if(names.some(name=>!name||name.length>60||/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(name)))throw userError('Envie um nome de 1 a 60 caracteres entre cada vírgula.');
     if(names.length+event.teams.length>(fiveMode(event)?5:25))throw userError('A lista ultrapassa o número de vagas de equipe desta edição.');
     const key=name=>(fiveMode(event)?name.replace(/^equipe\s+/i,''):name).normalize('NFKC').toLocaleLowerCase('pt-BR');
     const keys=[...event.teams.map(t=>key(t.name)),...names.map(key)];
     if(new Set(keys).size!==keys.length)throw userError('Cada equipe precisa de um nome diferente das equipes já criadas.');
-    s.pending={kind,names,expectedEventId:event.id,summary:'Criar '+names.length+' equipe(s) com cargo e canal privados?\n'+names.map(name=>'• '+short(name)).join('\n')};
+    s.pending={kind,names,limit,expectedEventId:event.id,summary:'Criar '+names.length+' equipe(s) com '+limit+' vagas cada e canal privado?\n'+names.map(name=>'• '+short(name)).join('\n')};
   }else{const name=cleanName(value);if(!name||name.length>(kind==='newevent'?80:60)||/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(name))throw userError('Nome inválido ou muito longo. Use um nome em uma linha.');const current=getEvent(i.guildId);if(kind==='newteam'&&(!current||['finished','archived'].includes(current.status)))throw userError('Falta uma edição editável. Use Criar edição no assistente.');s.pending={kind,name,expectedEventId:current?.id||null,summary:`Criar ${kind==='newevent'?'edição em preparação':'equipe com cargo e canal privados'} **${short(name)}** neste servidor? Nenhum ponto ou evento competitivo será iniciado.`};}await s.message?.edit(buildSetupPanel(s));return 'Prévia pronta no assistente. Clique em Confirmar e salvar para aplicar.';});}
 export async function handleSetupInteraction(i,openConfigSection){
  if((!i.isMessageComponent?.()&&!i.isModalSubmit?.())||!i.customId?.startsWith('setup:'))return false;
@@ -96,8 +99,8 @@ export async function handleSetupInteraction(i,openConfigSection){
    else if(['newevent','newteam'].includes(p.kind)){if(!readGincanaConfig(i.guildId).enabled)throw userError('Gincana desativada. Ative antes de criar edição/equipe.');if((getEvent(i.guildId)?.id||null)!==p.expectedEventId)throw userError('A edição corrente mudou. Prepare novamente a criação pelo assistente.');if(p.kind==='newevent'){openFiveGincana(i.guildId,p.name,{...context(i),admin:true,owner:true});s.notice='Edição criada em preparação. Agora crie as equipes.';}else{const names=p.names??[p.name];
      const ctx=context(i);
      const ids=fiveMode(getEvent(i.guildId))
-       ?createFiveTeams(i.guildId,p.expectedEventId,names,{...ctx,admin:true,owner:true})
-       :names.map((name,index)=>operation({...ctx,operationId:ctx.operationId+':'+index},()=>createTeam(i.guildId,name,p.expectedEventId)).teamId);
+       ?createFiveTeams(i.guildId,p.expectedEventId,names,{...ctx,admin:true,owner:true},p.limit)
+       :names.map((name,index)=>operation({...ctx,operationId:ctx.operationId+':'+index},()=>createTeam(i.guildId,name,p.expectedEventId,p.limit)).teamId);
      await flushFive(i.guild);
      const teams=getEvent(i.guildId).teams.filter(team=>ids.includes(team.id));
      s.notice=teams.map(t=>'Equipe '+short(t.name)+' salva. '+provisioningSummary(t)).join('\n');}s.step='teams';}

@@ -1,3 +1,4 @@
+import {registerSlashCommands,handleSlashCommand} from './slashCommands.js';
 import {flushStorage,closeStorage} from './services/cloud/runtime.js';
 import {acknowledgeEnrollment} from './services/interactionAcknowledgement.js';
 import {resetInProgress} from './modules/gincana/guildReset.js';
@@ -58,6 +59,7 @@ installTeamListeners(client);
 const voiceObserver = installVoiceObserver(client);
 
 client.once(Events.ClientReady, (readyClient) => {
+  void registerSlashCommands(readyClient).catch(error=>reportCommandError(error,{client:readyClient},{command:'slash',action:'register'}));
   startPanelUpdates();
   console.log(`Bot conectado: ${readyClient.user.tag}`);
   console.log(`Servidores: ${readyClient.guilds.cache.size}`);
@@ -82,6 +84,7 @@ client.on(Events.MessageCreate, async (message) => {
 
 client.on(Events.InteractionCreate, async (interaction) => {
   try {
+    if(await handleSlashCommand(interaction))return;
     interaction=resolvePanelInteraction(interaction);
     if(interaction.guildId&&resetInProgress(interaction.guildId)&&!interaction.customId?.startsWith('zr1:')){await interaction.reply({content:'Reset em andamento. Use zero.resetar para retomar.',flags:64});return;}
     await acknowledgeEnrollment(interaction);
