@@ -13,6 +13,7 @@ import {userError} from '../../services/chatPrompt.js';
 import {decoratedContainer,text,row} from '../../services/panels.js';
 
 const inFlight=new Set();
+const cardRevision=3;
 const eventFor=(guildId,eventId)=>readEvents(guildId).find(e=>e.id===eventId);
 export function changeBoard(guildId,eventId,fn){return operation({},()=>changeEvents(guildId,events=>{const event=events.find(e=>e.id===eventId);if(!event)throw userError('Evento não encontrado.');return fn(event);}));}
 const safe=value=>escapeMarkdown(String(value)).slice(0,90);
@@ -93,7 +94,7 @@ export async function processScoreboard(guild,eventId,{now=Date.now()}={}){
   if(frozen&&board.frozenRendered&&message){changeBoard(guild.id,eventId,e=>{boardTask(e).status='waiting_freeze';});return{frozen:true};}
   const capture=snapshot(event),version=event.version||0,visible=frozen?board.snapshot||{...capture,teams:[],scores:{}}:capture;
   const payload=scoreboardPayload(event,{snapshot:visible,now,previous:board.positions||[],frozen,generation:board.generation||0,guildId:guild.id,guild,guildIcon:guild.iconURL?.({extension:'png',size:128})});
-  if(message){const {flags,...edit}=payload;await message.edit(edit);}
+  if(message){await message.edit({...payload,content:null,embeds:[]});}
   else{
    if(!board.creation)changeBoard(guild.id,eventId,e=>{e.scoreboard.creation={startedAt:new Date(now).toISOString(),nonce:digest(guild.id+':'+event.id+':'+(board.generation||0))};});
    const claim=eventFor(guild.id,eventId).scoreboard.creation;
@@ -102,7 +103,7 @@ export async function processScoreboard(guild,eventId,{now=Date.now()}={}){
    if(!message?.id)throw Error('Discord não retornou ID da mensagem.');
   }
   changeBoard(guild.id,eventId,e=>{
-   const b=e.scoreboard,t=boardTask(e),wasFrozen=b.frozenRendered;b.messageId=message.id;b.creation=null;b.pendingError=null;t.lastError=null;b.lastSuccessAt=new Date(now).toISOString();b.repairRequested=false;b.freezeOnPause=config.rankingFreezeOnPause!==false;b.frozenRendered=frozen;
+   const b=e.scoreboard,t=boardTask(e),wasFrozen=b.frozenRendered;b.cardRevision=cardRevision;b.messageId=message.id;b.creation=null;b.pendingError=null;t.lastError=null;b.lastSuccessAt=new Date(now).toISOString();b.repairRequested=false;b.freezeOnPause=config.rankingFreezeOnPause!==false;b.frozenRendered=frozen;
    if(frozen){t.status='waiting_freeze';return;}
    if(version<(b.renderedVersion??-1))throw Error('Renderização regressiva recusada.');
    const list=ranking(capture),leader=list[0]?.id||null,old=b.lastLeaderId;
@@ -128,7 +129,9 @@ export function recoverScoreboards(guildId,{now=Date.now()}={}){
   const b=e.scoreboard,t=boardTask(e);b.suppressThroughVersion=e.version||0;b.frozenRendered=false;
   // A restored JSON may be older than the message still hosted by Discord.
   // Reconcile healthy boards once on boot; uncertain/failed boards retain their retry budget.
-  if(t?.status!=='repair_required')enqueueScoreboard(e,guildId,{now,immediate:true});
+  const refreshCard=b.messageId && b.cardRevision!==cardRevision && b.attemptedCardRevision!==cardRevision;
+  if(refreshCard)b.attemptedCardRevision=cardRevision;
+  if(refreshCard||t?.status!=='repair_required')enqueueScoreboard(e,guildId,{now,immediate:true,reset:!!refreshCard});
  });
 }
 export function startScoreboards(client,{clock=Date.now,setTimer=setTimeout,clearTimer=clearTimeout}={}){
