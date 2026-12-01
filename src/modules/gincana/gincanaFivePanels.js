@@ -46,11 +46,11 @@ async function access(i,s){
  const profile=gincanaProfile(i.guild,uid,event(i),{admin});if(s){s.admin=admin;s.profile=profile;}return {admin,config:c,profile};
 }
 function session(i,extra={}){return newSession('f5',source(i),{guild:i.guild,eventId:event(i)?.id,admin:false,private:false,fivePage:'home',...extra});}
-export async function openFiveEntry(message,extra={}){
- const a=await access(message);if(['channels','presenters','settings'].includes(extra.fivePage))ownerOnly(message);
+export async function openFiveEntry(message,extra={},checkedAccess){
+ const a=checkedAccess??await access(message);if(['channels','presenters','settings'].includes(extra.fivePage))ownerOnly(message);
  const s=session(message,{...extra,admin:a.admin,profile:a.profile});s.message=await message.channel.send({...buildFivePanel(s),flags:MessageFlags.IsComponentsV2});return s;
 }
-async function privatePanel(i,extra={}){const a=await access(i),s=session(i,{...extra,admin:a.admin,profile:a.profile,private:true});s.render=body=>i.editReply(body);if(s.eventId&&await requireNotificationConsent(i,s.eventId,{fivePage:s.fivePage,teamId:s.teamId})){s.consentRequired=true;return s;}if(['channels','presenters'].includes(s.fivePage)){ownerOnly(i);s.configExpected=JSON.stringify(readGincanaConfig(i.guildId));}await i.editReply({...buildFivePanel(s),flags:MessageFlags.IsComponentsV2});s.message=await i.fetchReply?.();return s;}
+async function privatePanel(i,extra={},checkedAccess){const a=checkedAccess??await access(i),s=session(i,{...extra,admin:a.admin,profile:a.profile,private:true});s.render=body=>i.editReply(body);if(s.eventId&&await requireNotificationConsent(i,s.eventId,{fivePage:s.fivePage,teamId:s.teamId})){s.consentRequired=true;return s;}if(['channels','presenters'].includes(s.fivePage)){ownerOnly(i);s.configExpected=JSON.stringify(readGincanaConfig(i.guildId));}s.message=await i.editReply({...buildFivePanel(s),flags:MessageFlags.IsComponentsV2})??await i.fetchReply?.();return s;}
 export const openPrivateFive=privatePanel;
 export async function publishSignupNow(source){const a=await access(source);staffOnly(a);const e=event(source);if(!fiveMode(e))throw userError('Abra a gincana com `zero.gincana abrir <nome>` antes de publicar inscrições.');await flushFive(source.guild);const options=await publicationOptions(source,source),fresh=await access(source);staffOnly(fresh);publishFiveSignup(source.guildId,e.id,context(source,fresh),options);await flushFive(source.guild);return event(source).outbox.find(t=>t.type==='five_signup'&&t.generation===event(source).enrollment.generation);}
 function form(s,kind,fields){
@@ -86,7 +86,7 @@ async function validatePublicChannel(g,id){
 async function decide(i,s,id,accept,ctx){
  const e=event(s),r=e?.enrollment.requests.find(r=>r.id===id);if(!r)throw userError('Solicitação indisponível.');
  if(accept){const member=await i.guild.members.fetch({user:r.userId,force:true});if(!member||member.user.bot)throw userError('A pessoa precisa continuar neste servidor para entrar na equipe.');}
- const a=await access(i,s);ctx={...ctx,admin:a.admin};const result=decideFiveRequest(i.guildId,e.id,id,accept,ctx);await flushFive(i.guild);s.requestId=null;s.notice=result.status==='accepted'?'Pessoa aceita na equipe. Cargo e acesso ao chat foram enfileirados para sincronização.':'Solicitação recusada.';return result;
+ const a=await access(i,s);ctx={...ctx,admin:a.admin};const result=decideFiveRequest(i.guildId,e.id,id,accept,ctx);s.requestId=null;s.notice=result.status==='accepted'?'Pessoa aceita na equipe. Cargo e acesso ao chat foram enfileirados para sincronização.':'Solicitação recusada.';return result;
 }
 async function publicInteraction(i){
  const [prefix,eid,target,action]=i.customId.split(':');if(!i.deferred&&!i.replied)await i.deferReply({flags:MessageFlags.Ephemeral});
@@ -97,11 +97,11 @@ async function publicInteraction(i){
  if(review){
   const r=e.enrollment.requests.find(r=>r.id===target),team=r&&e.teams.find(t=>t.id===r.teamId);
   if(!r||!team||team.reviewChannelId!==i.channelId||!['accept','reject'].includes(action))throw userError('Solicitação indisponível.');
-  const s=session(i,{private:true,admin:a.admin,fivePage:'requests',teamId:team.id});await decide(i,s,r.id,action==='accept',context(i,a));await i.editReply({...buildFivePanel(s),flags:MessageFlags.IsComponentsV2});s.message=await i.fetchReply?.();return;
+  const s=session(i,{private:true,admin:a.admin,fivePage:'requests',teamId:team.id});await decide(i,s,r.id,action==='accept',context(i,a));s.message=await i.editReply({...buildFivePanel(s),flags:MessageFlags.IsComponentsV2})??await i.fetchReply?.();return;
  }
  const mode=target;
  if(mode==='team'&&!e.teams.some(t=>t.id===i.values?.[0]))throw userError('Selecione uma das cinco equipes.');
- const s=await privatePanel(i,{fivePage:mode==='team'?'team':mode==='mine'?'mine':mode==='home'?'home':'teams',teamId:mode==='team'?i.values[0]:undefined});if(s.consentRequired)return;
+ const s=await privatePanel(i,{fivePage:mode==='team'?'team':mode==='mine'?'mine':mode==='home'?'home':'teams',teamId:mode==='team'?i.values[0]:undefined},a);if(s.consentRequired)return;
  if(mode==='team'){const id=i.values?.[0];if(!e.teams.some(t=>t.id===id))throw userError('Selecione uma das cinco equipes.');s.teamId=id;s.fivePage='team';}
  else if(mode==='leader')s.notice='Escolha uma equipe com vaga de líder e confirme Quero ser líder. Um administrador vai avaliar sua candidatura.';
  else if(!['mine','home'].includes(mode))throw userError('Opção indisponível.');
@@ -118,7 +118,7 @@ export async function handleFiveInteraction(i){
   if(!i.deferred&&!i.replied){if(action==='open'||action==='notifications')await i.deferReply({flags:MessageFlags.Ephemeral});else if(!modal)await i.deferUpdate();}
   let a=await access(i,s),ctx=context(i,a);
   if(action==='notifications'){await openNotificationPreferences(i,{eventId:s.eventId});return true;}
-  if(action==='open'){const next=await privatePanel(i,{fivePage:s.fivePage,resume:s.resume});if(next.consentRequired)return true;if(s.resume==='publish'){await publish(i,next,ctx);await i.editReply(buildFivePanel(next));}return true;}
+  if(action==='open'){const next=await privatePanel(i,{fivePage:s.fivePage,resume:s.resume},a);if(next.consentRequired)return true;if(s.resume==='publish'){await publish(i,next,ctx);await i.editReply(buildFivePanel(next));}return true;}
   if(!s.private)throw userError('Abra seu painel pessoal antes de continuar.');if(s.busy){await i.followUp({content:'Sua ação anterior ainda está sendo concluída. Aguarde a atualização do painel.',flags:MessageFlags.Ephemeral});return true;}s.busy=true;locked=true;
   if(ownerPages.has(action))ownerOnly(i);if(staffActions.has(action))staffOnly(a);
   if(['channels','presenters'].includes(action)){s.fivePage=action;s.configExpected=JSON.stringify(readGincanaConfig(i.guildId));}
@@ -218,7 +218,7 @@ export async function handleFiveCommand(message,args=[]){
   if(!e || rest.length!==2)throw userError('Use zero.gincana solicitacoes aceitar|recusar <ID do pedido>.');
   const state={guildId:message.guildId,eventId:e.id};
   const result=await decide(message,state,rest[1],rest[0]==='aceitar',ctx);
-  await reply(result.status==='accepted'?'Pedido aceito.':'Situação do pedido: '+result.status);return true;
+  await reply(result.status==='accepted'?'Pedido aceito. Sincronizando cargo e acesso ao chat.':'Situação do pedido: '+result.status);return true;
  }
  if(['inscricao','inscricoes'].includes(action) && rest[0]==='cancelar'){
   if(!e)throw userError('A gincana ainda não abriu.');
@@ -238,5 +238,5 @@ export async function handleFiveCommand(message,args=[]){
   await reply(task?.status==='done'?`✅ Inscrições publicadas em <#${task.channelId}>. As pessoas já podem escolher a equipe.`:'📝 Painel salvo para publicação. Confira a preparação em `zero.gincana` → Inscrições e atualize para acompanhar o envio.');return true;
  }
  if(['inscricao','inscricoes'].includes(action)&&rest[0]==='fechar'){if(!e)throw userError('Abra a gincana primeiro com `zero.gincana abrir <nome>`.');setFiveEnrollment(message.guildId,e.id,false,ctx);await flushFive(message.guild);}
- await openFiveEntry(message,{fivePage:page,...(['inscricao','inscricoes'].includes(action)&&['publicar','abrir'].includes(rest[0])?{resume:'publish'}:{})});return true;
+ await openFiveEntry(message,{fivePage:page,...(['inscricao','inscricoes'].includes(action)&&['publicar','abrir'].includes(rest[0])?{resume:'publish'}:{})},rest.length?undefined:a);return true;
 }
