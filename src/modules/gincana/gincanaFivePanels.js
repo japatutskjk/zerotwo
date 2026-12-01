@@ -1,3 +1,4 @@
+import {emoji} from '../../services/emojis.js';
 import {handleCapacitySelect} from './capacityMigration.js';
 import {openNotificationPreferences,requireNotificationConsent} from './notificationPanels.js';
 import {notificationStats} from './notificationService.js';
@@ -98,7 +99,12 @@ async function publicInteraction(i){
  if(review){
   const r=e.enrollment.requests.find(r=>r.id===target),team=r&&e.teams.find(t=>t.id===r.teamId);
   if(!r||!team||team.reviewChannelId!==i.channelId||!['accept','reject'].includes(action))throw userError('Solicitação indisponível.');
-  const s=session(i,{private:true,admin:a.admin,fivePage:'requests',teamId:team.id});await decide(i,s,r.id,action==='accept',context(i,a));s.message=await i.editReply({...buildFivePanel(s),flags:MessageFlags.IsComponentsV2})??await i.fetchReply?.();return;
+  if(action==='accept'){
+   const result=await decide(i,{guildId:i.guildId,eventId:e.id},r.id,true,context(i,a));
+   await i.editReply({content:result.status==='accepted'?emoji('confirmacao')+' Pedido aceito.':'Este pedido já foi encerrado.',allowedMentions:{parse:[]}});
+   return;
+  }
+  const s=session(i,{private:true,admin:a.admin,fivePage:'requests',teamId:team.id});await decide(i,s,r.id,false,context(i,a));s.message=await i.editReply({...buildFivePanel(s),flags:MessageFlags.IsComponentsV2})??await i.fetchReply?.();return;
  }
  const mode=target;
  if(mode==='team'&&!e.teams.some(t=>t.id===i.values?.[0]))throw userError('Selecione uma das cinco equipes.');
