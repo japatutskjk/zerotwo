@@ -6,7 +6,8 @@ import path from 'node:path';
 import {PGlite} from '@electric-sql/pglite';
 import {captureSnapshot,restoreSnapshot,digest,safeAssetPath} from '../src/services/cloud/snapshot.js';
 import {createCloudCoordinator} from '../src/services/cloud/coordinator.js';
-import {installDiscordPersistenceBarrier,setCloudCoordinator} from '../src/services/cloud/runtime.js';
+import {installDiscordPersistenceBarrier,sendPingResponse,setCloudCoordinator} from '../src/services/cloud/runtime.js';
+import ping from '../src/commands/utilitys/ping.js';
 import {cloudConfig} from '../src/services/cloud/config.js';
 import {persistSnapshot} from '../src/services/cloud/postgresRepository.js';
 import {redact} from '../src/services/logger.js';
@@ -42,9 +43,40 @@ test('Supabase: falha de gravação bloqueia efeitos Discord; ACK continua imedi
  const dir=fresh(),repository=fakeRepository(),coordinator=createCloudCoordinator({directory:dir,repository,initialSnapshot:captureSnapshot(dir),revision:0});let sends=0;
  class REST{async request(){sends++;return 'ok';}}
  setCloudCoordinator(coordinator);const undo=installDiscordPersistenceBarrier(REST);
- try{write(dir,{value:1});repository.commit=async()=>{throw Error('database down');};const rest=new REST();await assert.rejects(rest.request({method:'POST',fullRoute:'/channels/1/messages',body:{content:'ok'}}),/interrompida/);assert.equal(sends,0);
+ try{write(dir,{value:1});repository.commit=async()=>{throw Error('database down');};const rest=new REST();await assert.rejects(rest.request({method:'POST',fullRoute:'/channels/1/messages',body:{content:'ok'}}),/interrompida/);
+  await assert.rejects(sendPingResponse(()=>rest.request({method:'POST',fullRoute:'/channels/1/messages'})),/interrompida/);assert.equal(sends,0);
   assert.equal(await rest.request({method:'POST',fullRoute:'/interactions/id/token/callback',body:{type:5}}),'ok');assert.equal(sends,1);assert.throws(()=>coordinator.assertHealthy());
  }finally{undo();setCloudCoordinator(null);}
+});
+test('Supabase: ping envia e edita enquanto outra publicação aguarda a gravação', {timeout: 2000}, async () => {
+ const pendingWrite = Promise.withResolvers();
+ const sends = [];
+ class REST {
+  async request({method, body}) { sends.push([method, body]); }
+ }
+ setCloudCoordinator({flush: () => pendingWrite.promise, assertHealthy() {}});
+ const undo = installDiscordPersistenceBarrier(REST);
+ const rest = new REST();
+ const fullRoute = '/channels/1/messages';
+ const publication = rest.request({method: 'POST', fullRoute, body: {content: 'Gincana'}});
+ try {
+  await ping.execute({
+   client: {ws: {ping: 870}}, author: {username: 'test'}, createdTimestamp: 10,
+   async reply(body) {
+    await rest.request({method: 'POST', fullRoute, body});
+    return {createdTimestamp: 1158, edit: body => rest.request({method: 'PATCH', fullRoute: fullRoute + '/2', body})};
+   },
+  });
+  assert.deepEqual(sends.map(([method]) => method), ['POST', 'PATCH']);
+  assert.match(JSON.stringify(sends[1][1]), /1148 ms/);
+  pendingWrite.resolve();
+  await publication;
+  assert.equal(sends[2][1].content, 'Gincana');
+ } finally {
+  pendingWrite.resolve();
+  undo();
+  setCloudCoordinator(null);
+ }
 });
 test('Supabase: falha de upload não confirma referência inexistente no banco',async()=>{
  const dir=fresh(),repository=fakeRepository(),coordinator=createCloudCoordinator({directory:dir,repository,initialSnapshot:captureSnapshot(dir),revision:0});fs.mkdirSync(path.join(dir,'private-responses'));fs.writeFileSync(path.join(dir,'private-responses','key.bin'),'key');write(dir,{secretRef:true});repository.upload=async()=>{throw Error('storage down');};await assert.rejects(coordinator.flush());assert.equal(repository.commits.length,0);
