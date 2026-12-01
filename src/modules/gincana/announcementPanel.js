@@ -11,7 +11,7 @@ export function announcementPanel(guild,event,record,author){
  const box=new ContainerBuilder(raw);
  box.addTextDisplayComponents(text('> Leia o comunicado e escolha uma resposta abaixo.'));
  separator(box);
- box.addTextDisplayComponents(text(`### ${record.title}\n**${record.description}**`));
+ box.addTextDisplayComponents(text(`### ${record.title}\n${record.description}`));
  if(record.mediaRef)addPublicationGallery(box,record.mediaRef);
  else if(event.gincanaFlowVersion!==1&&media.enabled&&mediaURL(media.bannerUrl)){box.addTextDisplayComponents(text(`-# ${emoji('sino')} Status da comunidade`));box.addMediaGalleryComponents(new MediaGalleryBuilder({items:[{media:{url:media.bannerUrl},description:'Zero Two • Status da comunidade'}]}));}
  separator(box);

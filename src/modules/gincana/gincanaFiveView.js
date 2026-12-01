@@ -1,7 +1,7 @@
 import {topPortraits} from './cardPortraits.js';
 import {addCard} from './imageCard.js';
 import {notificationStats} from './notificationService.js';
-import {addPublicationGallery,withPublicationMedia} from './publicationMedia.js';
+
 import {escapeMarkdown,StringSelectMenuBuilder,ChannelSelectMenuBuilder,UserSelectMenuBuilder,ChannelType} from 'discord.js';
 import {getEvent,ownTeam} from '../../services/gincanaService.js';
 import {readGincanaConfig,isOwner} from '../../services/guildConfig.js';
@@ -31,7 +31,7 @@ export function buildFivePanel(s){
   else card=addCard(box,{guild:s.guild,kind:'Menu da gincana',title:e.name,subtitle:statuses[e.status]||'Gincana',stats,rows:[['Inscrições',e.enrollment?.open?'Abertas':'Fechadas']]});
  }
  const add=value=>box.addTextDisplayComponents(text(value));
- const finish=()=>{const body=payload(footer(box,s));return page==='notice'&&s.noticeMedia?withPublicationMedia(body,s.noticeMedia,{guildId:s.guildId,eventId:e.id}):{...body,attachments:[],...(card?{files:[card]}:{})};};
+ const finish=()=>{const body=payload(footer(box,s));return {...body,attachments:[],...(card?{files:[card]}:{})};};
  const controls=(...v)=>box.addActionRowComponents(row(...v));
  const back=()=>controls(b(s,'home','🏠 Início'),b(s,'refresh','🔄 Atualizar'));
  if(!s.private){add('Abra seu painel pessoal para acompanhar a gincana. A preparação e as solicitações ficam privadas.');controls(b(s,'open','✨ Abrir meu painel',ButtonStyle.Primary));return finish();}
@@ -102,8 +102,7 @@ export function buildFivePanel(s){
   add(`🔎 **Pistas e missões:** ${c.missionChannelId?`<#${c.missionChannelId}>`:'Escolha o canal em Canais'}\n📣 **Avisos gerais:** ${c.publicationChannelId?`<#${c.publicationChannelId}>`:'Escolha o canal em Canais'}\n> Publique pistas como missões e avisos com seu nome e avatar.`);
   controls(b(s,'writenotice','📣 Escrever aviso',ButtonStyle.Primary),b(s,'missions','🔎 Criar pista / missão'),...(owner?[b(s,'channels','📍 Escolher canais')]:[]));back();
  }else if(page==='notice'){
-  add(`### ${safe(s.noticeTitle||'Aviso da comunidade',100)}\n${safe(s.noticeDraft||'Escolha Editar descrição para escrever o comunicado.',1500)}\n-# Prévia para <#${s.noticeChannelId}>`);
-  addPublicationGallery(box,s.noticeMedia);
+  add(`Escolha o campo para editar. A prévia aparece em uma mensagem privada separada.\n-# Canal de publicação: <#${s.noticeChannelId}>`);
   box.addActionRowComponents(menu(s,'noticefield','Editar aviso',[opt('title','Editar título','Até 100 caracteres','receipt'),opt('body','Editar descrição','Até 1.500 caracteres','megafone'),opt('image','Editar imagem','Envie um anexo ou link no chat','friends')]));
   controls(b(s,'sendnotice','📨 Publicar aviso',ButtonStyle.Success).setDisabled(!s.noticeDraft),b(s,'cancelnotice','Cancelar'),...(s.noticeMedia?[b(s,'removenoticeimage','Remover imagem')]:[]));
  }else if(page==='settings'){
