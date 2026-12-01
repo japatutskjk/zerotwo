@@ -15,7 +15,7 @@ async function feedbackRoom(guild,c){
  if(c.feedbackChannelId)try{room=await guild.channels.fetch(c.feedbackChannelId);}catch(e){if(e.code!==10003)throw e;}
  if(!room){
   room=await guild.channels.create({name:'📬・respostas-avisos',type:ChannelType.GuildText,parent:c.setup?.publicCategoryId||undefined,permissionOverwrites:overwrites,reason:'Respostas privadas aos avisos da gincana'});
-  setGincanaConfig(guild.id,{feedbackChannelId:room.id,setup:{...c.setup,resources:{...c.setup?.resources,feedback:{id:room.id,created:true}}}});
+  setGincanaConfig(guild.id,{feedbackChannelId:room.id,...(c.setup?{setup:{...c.setup,resources:{...c.setup.resources,feedback:{id:room.id,created:true,phase:'ready'}}}}:{})});
  }
  if(!room.permissionOverwrites.cache.get(guild.id)?.deny.has(P.ViewChannel)||[...room.permissionOverwrites.cache.values()].some(o=>o.allow.has(P.ViewChannel)&&!accessIds.includes(o.id)))throw Error('Revise a privacidade do canal de respostas aos avisos.');
  for(const id of accessIds)if(!room.permissionOverwrites.cache.get(id)?.allow.has(P.ViewChannel))await room.permissionOverwrites.edit(id,{ViewChannel:true,ReadMessageHistory:true});
