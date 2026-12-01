@@ -116,7 +116,7 @@ export async function handleFiveInteraction(i){
  try{
   if(!i.customId.startsWith('f5:')){await publicInteraction(i);return true;}
   const [,,action,target]=i.customId.split(':');s=getSession(i,'f5',{allowPublic:action==='open'});
-  const modal=['new','createteams','noticefield','noticeimage'].includes(action);
+  const modal=['new','createteams','noticeimage'].includes(action);
   if(!i.deferred&&!i.replied){if(action==='open'||action==='notifications')await i.deferReply({flags:MessageFlags.Ephemeral});else if(!modal)await i.deferUpdate();}
   let a=await access(i,s),ctx=context(i,a);
   if(action==='notifications'){await openNotificationPreferences(i,{eventId:s.eventId});return true;}
@@ -134,6 +134,7 @@ export async function handleFiveInteraction(i){
   else if(action==='noticefield'){
    staffOnly(a);if(s.fivePage!=='notice')throw userError('Abra Escrever aviso novamente.');
    const field=i.values[0],render=()=>buildFivePanel(s);
+   s.render=body=>i.editReply(body);
    if(field==='image'){await collectPublicationMedia(i,s,{authorize:async()=>{const accessNow=await access(i,s);staffOnly(accessNow);return context(i,accessNow);},apply:ref=>{s.noticeMedia=ref;},render});return true;}
    if(!['title','body'].includes(field))throw userError('Campo desconhecido.');
    const max=field==='title'?100:1500;
