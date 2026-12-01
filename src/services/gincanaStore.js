@@ -23,8 +23,10 @@ export function pendingEffects(guildId,handlers,now,limit){
  const select=events=>events.flatMap(event=>event.outbox||[]).filter(item=>
   ['pending','error','waiting_config'].includes(item.status)&&item.nextAttemptAt<=now&&handlers[item.type]
  ).slice(0,limit);
- if(store.select(guildId,[],events=>events.some(e=>e.schemaVersion!==2||!e.foundationVersion)))return select(readEvents(guildId));
- return store.select(guildId,[],select);
+ const items=store.select(guildId,[],events=>
+  events.some(e=>e.schemaVersion!==2||!e.foundationVersion)?null:select(events)
+ );
+ return items??select(readEvents(guildId));
 }
 export const eventTransaction=(guildId,fn,options={})=>store.transaction(guildId,events=>applyEventChange(guildId,events,fn),{...options,fallback:[]});
 export const changeEvents=(guildId,change)=>store.change(guildId,[],events=>applyEventChange(guildId,events,change));
