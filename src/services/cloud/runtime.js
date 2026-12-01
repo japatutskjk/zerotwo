@@ -30,6 +30,7 @@ export function installDiscordPersistenceBarrier(REST){
     && /^\/channels\/\d+\/messages(?:\/\d+)?$/.test(route);
    const isPanelView = panelResponse.getStore() && (
     (method==='PATCH' && /^\/webhooks\/\d+\/[^/]+\/messages\/@original$/.test(route)) ||
+    (method==='PATCH' && /^\/channels\/\d+\/messages\/\d+$/.test(route)) ||
     (method==='POST' && /^\/channels\/\d+\/messages$/.test(route))
    );
    if (isPing || isPanelView) assertStorageHealthy();

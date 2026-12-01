@@ -1,3 +1,4 @@
+import {isDataQuery,withQueryFeedback} from './services/queryFeedback.js';
 import {resetInProgress} from './modules/gincana/guildReset.js';
 import {withCommandAudit} from './services/commandAudit.js';
 import {withCommandErrorContext} from './services/errorReporter.js';
@@ -34,6 +35,11 @@ export async function handlePrefixCommand(message) {
   if (message.author.bot || message.webhookId || !message.inGuild()) return;
   const parsed = parsePrefixCommand(message.content);
   if(!parsed){if(message.content==='zero.'||message.content.startsWith('zero,'))await message.reply({content:'Use o prefixo `zero.`. Exemplos: `zero.ajuda` e `zero.config automatica`.',allowedMentions:{parse:[],repliedUser:false}});return;}
+  if(isDataQuery(parsed))return withQueryFeedback(message,source=>dispatch(source,parsed));
+  return dispatch(message,parsed);
+}
+
+async function dispatch(message,parsed){
   if(parsed.name!=='resetar'&&resetInProgress(message.guildId)){await message.reply({content:'Reset em andamento. Use zero.resetar para retomar a limpeza.',allowedMentions:{parse:[]}});return;}
   const command = commands.get(parsed.name);
   if (command) await withPermissionPreview(message,()=>withCommandAudit(message,{command:parsed.name},()=>withCommandErrorContext(message,{command:parsed.name},()=>command(message, parsed.args))));else await message.reply({content:'Comando não reconhecido. Use `zero.ajuda` para consultar ou `zero.config automatica` para configurar (somente administradores).',allowedMentions:{parse:[],repliedUser:false}});
