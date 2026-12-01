@@ -1,3 +1,4 @@
+import {sendPanelView} from '../../services/cloud/runtime.js';
 import {getSession,newSession,privateError,MessageFlags} from '../../services/panels.js';
 import {userError} from '../../services/chatPrompt.js';
 import {contextualHelp,resolveHelpProfile} from '../../modules/gincana/helpContent.js';
@@ -9,11 +10,11 @@ export async function handleHelpInteraction(i){
   if(!['catalogo','administracao','gincana','voz','jogos','reconhecimento','missoes','participar','equipes','pontos','configuracao'].includes(page))throw userError('Esta categoria não está disponível.');
   if(!i.deferred&&!i.replied)await i.deferUpdate();s.helpProfile=await resolveHelpProfile(i.guild,i.user.id);
   if(action==='help-topic'){if(!/^\d{1,2}$/.test(i.values?.[0]||''))throw userError('Assunto inválido.');s.helpPage=Number(i.values[0]);}else if(action==='help-prev')s.helpPage=(s.helpPage||0)-1;else if(action==='help-next')s.helpPage=(s.helpPage||0)+1;else s.helpPage=0;
-  s.page=page;await i.editReply({...buildHelpPanel(s),flags:MessageFlags.IsComponentsV2});if(shared)s.message=await i.fetchReply?.();
+  s.page=page;await sendPanelView(()=>i.editReply({...buildHelpPanel(s),flags:MessageFlags.IsComponentsV2}));if(shared)s.message=await i.fetchReply?.();
  }catch(error){await privateError(i,error);}return true;
 }
-export default {name:'ajuda',async execute(message){const s=newSession('ajuda',message,{page:'catalogo',helpProfile:await resolveHelpProfile(message.guild,message.author.id)});s.message=await message.channel.send({...buildHelpPanel(s),flags:MessageFlags.IsComponentsV2});}};
+export default {name:'ajuda',async execute(message){const s=newSession('ajuda',message,{page:'catalogo',helpProfile:await resolveHelpProfile(message.guild,message.author.id)});s.message=await sendPanelView(()=>message.channel.send({...buildHelpPanel(s),flags:MessageFlags.IsComponentsV2}));}};
 
-export async function openPrivateHelp(i){const s=newSession('ajuda',{guild:i.guild,guildId:i.guildId,channel:i.channel,channelId:i.channelId,author:i.user},{page:'catalogo',helpProfile:await resolveHelpProfile(i.guild,i.user.id)});await i.editReply({...buildHelpPanel(s),flags:MessageFlags.IsComponentsV2});s.message=await i.fetchReply?.();return s;}
+export async function openPrivateHelp(i){const s=newSession('ajuda',{guild:i.guild,guildId:i.guildId,channel:i.channel,channelId:i.channelId,author:i.user},{page:'catalogo',helpProfile:await resolveHelpProfile(i.guild,i.user.id)});await sendPanelView(()=>i.editReply({...buildHelpPanel(s),flags:MessageFlags.IsComponentsV2}));s.message=await i.fetchReply?.();return s;}
 
-export async function openGincanaHelp(message){const s=newSession('ajuda',message,{page:'gincana',helpProfile:await resolveHelpProfile(message.guild,message.author.id)});s.message=await message.channel.send({...buildHelpPanel(s),flags:MessageFlags.IsComponentsV2});return s;}
+export async function openGincanaHelp(message){const s=newSession('ajuda',message,{page:'gincana',helpProfile:await resolveHelpProfile(message.guild,message.author.id)});s.message=await sendPanelView(()=>message.channel.send({...buildHelpPanel(s),flags:MessageFlags.IsComponentsV2}));return s;}

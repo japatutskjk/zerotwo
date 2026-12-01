@@ -6,7 +6,7 @@ import path from 'node:path';
 import {PGlite} from '@electric-sql/pglite';
 import {captureSnapshot,restoreSnapshot,digest,safeAssetPath} from '../src/services/cloud/snapshot.js';
 import {createCloudCoordinator} from '../src/services/cloud/coordinator.js';
-import {installDiscordPersistenceBarrier,sendPingResponse,setCloudCoordinator} from '../src/services/cloud/runtime.js';
+import {installDiscordPersistenceBarrier,sendPanelView,sendPingResponse,setCloudCoordinator} from '../src/services/cloud/runtime.js';
 import ping from '../src/commands/utilitys/ping.js';
 import {cloudConfig} from '../src/services/cloud/config.js';
 import {persistSnapshot} from '../src/services/cloud/postgresRepository.js';
@@ -69,9 +69,11 @@ test('Supabase: ping envia e edita enquanto outra publicação aguarda a gravaç
   });
   assert.deepEqual(sends.map(([method]) => method), ['POST', 'PATCH']);
   assert.match(JSON.stringify(sends[1][1]), /1148 ms/);
+  await sendPanelView(()=>rest.request({method:'PATCH',fullRoute:'/webhooks/1/test/messages/@original',body:{content:'ranking'}}));
+  assert.equal(sends[2][1].content,'ranking');
   pendingWrite.resolve();
   await publication;
-  assert.equal(sends[2][1].content, 'Gincana');
+  assert.equal(sends[3][1].content, 'Gincana');
  } finally {
   pendingWrite.resolve();
   undo();
@@ -105,6 +107,15 @@ test('Supabase SQL: schema idempotente, isolamento, CAS, rollback e acesso restr
   assert.equal((await db.query("select count(*)::integer as n from zero_two.garbage")).rows[0].n,1);
   assert.equal(await persistSnapshot(query,'zero-two',{...snapshot,files:[file]},3),4);
   assert.equal((await db.query("select count(*)::integer as n from zero_two.garbage")).rows[0].n,0);
+  const previous={...snapshot,files:[file]};
+  const configOnly={...previous,documents:[{...snapshot.documents[0],value:{enabled:false}},snapshot.documents[1]]};
+  const requests=[];
+  const traced=(sql,args)=>{requests.push([sql,args]);return query(sql,args);};
+  assert.equal(await persistSnapshot(traced,'zero-two',configOnly,4,previous),5);
+  const insert=requests.find(([sql])=>sql.startsWith('insert into zero_two.documents'));
+  assert.deepEqual(JSON.parse(insert[1][1]),[configOnly.documents[0]]);
+  assert.equal(await persistSnapshot(query,'zero-two',{...configOnly,documents:[configOnly.documents[1]]},5,configOnly),6);
+  assert.deepEqual((await db.query("select store from zero_two.documents where instance='zero-two'")).rows,[{store:'gincanas.json'}]);
   await db.exec('reset role; set role anon');await assert.rejects(db.query('select * from zero_two.documents'),/permission denied/);
  }finally{await db.close();}
 });

@@ -10,12 +10,24 @@ export function safeAssetPath(relative){
  if(!folders.has(parts[0])||parts.length<2||parts.some(p=>!p||p==='.'||p==='..'||/[\\:\x00-\x1f]/.test(p)))throw Error('Caminho de arquivo remoto inválido.');
  return parts.join('/');
 }
-export function captureSnapshot(directory,{knownBlobs=new Set(),hashCache=new Map()}={}){
- const documents=[],files=[];
+export function captureSnapshot(directory,{knownBlobs=new Set(),hashCache=new Map(),documentCache=new Map()}={}){
+ const documents=[],documentHashes=[],files=[];
  const read=file=>{if(fs.lstatSync(file).isSymbolicLink())throw Error('Links não são aceitos no cache do Supabase.');return fs.readFileSync(file);};
- for(const store of stores){const file=path.join(directory,store);if(!fs.existsSync(file))continue;const data=JSON.parse(read(file).toString('utf8').replace(/^\uFEFF/,''));
-  if(!data||Array.isArray(data)||typeof data!=='object')throw Error('Documento de persistência inválido.');
-  for(const key of Object.keys(data).sort())documents.push({store,key,value:data[key]});
+ for(const store of stores){
+  const file=path.join(directory,store),stat=fs.lstatSync(file,{bigint:true,throwIfNoEntry:false});
+  if(!stat){documentCache.delete(store);continue;}
+  if(!stat.isFile())throw Error('Documento de persistência inválido.');
+  const signature=[stat.dev,stat.ino,stat.size,stat.ctimeNs,stat.mtimeNs].join('/');
+  let cached=documentCache.get(store);
+  if(cached?.signature!==signature){
+   const data=JSON.parse(read(file).toString('utf8').replace(/^\uFEFF/,''));
+   if(!data||Array.isArray(data)||typeof data!=='object')throw Error('Documento de persistência inválido.');
+   const rows=Object.keys(data).sort().map(key=>({store,key,value:data[key]}));
+   cached={signature,rows,hash:digest(JSON.stringify(rows))};
+   documentCache.set(store,cached);
+  }
+  for(const row of cached.rows)documents.push(row);
+  if(cached.rows.length)documentHashes.push(cached.hash);
  }
  function walk(relative){const full=path.join(directory,relative),stat=fs.lstatSync(full);if(stat.isSymbolicLink())throw Error('Links não são aceitos no cache do Supabase.');
   if(stat.isDirectory()){for(const name of fs.readdirSync(full).sort())walk(relative+'/'+name);return;}
@@ -29,7 +41,7 @@ export function captureSnapshot(directory,{knownBlobs=new Set(),hashCache=new Ma
  }
  for(const folder of [...folders].sort())if(fs.existsSync(path.join(directory,folder)))walk(folder);
  const manifest=files.map(({bytes,...record})=>record);
- return {documents,files,hash:digest(JSON.stringify({documents,files:manifest}))};
+ return {documents,files,hash:digest(JSON.stringify({documentHashes,files:manifest}))};
 }
 export async function restoreSnapshot(directory,snapshot,download){
  if(fs.readdirSync(directory).length)throw Error('Restauração exige um cache novo e vazio.');

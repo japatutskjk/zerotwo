@@ -2,6 +2,8 @@ import {AsyncLocalStorage} from 'node:async_hooks';
 import {performance} from 'node:perf_hooks';
 import {operationalLog} from '../logger.js';
 
+const panelResponse = new AsyncLocalStorage();
+export const sendPanelView = send => panelResponse.run(true,send);
 const pingResponse = new AsyncLocalStorage();
 const slowRequestMs = 1500;
 
@@ -26,7 +28,11 @@ export function installDiscordPersistenceBarrier(REST){
   try {
    const isPing = pingResponse.getStore() && ['POST', 'PATCH'].includes(method)
     && /^\/channels\/\d+\/messages(?:\/\d+)?$/.test(route);
-   if (isPing) assertStorageHealthy();
+   const isPanelView = panelResponse.getStore() && (
+    (method==='PATCH' && /^\/webhooks\/\d+\/[^/]+\/messages\/@original$/.test(route)) ||
+    (method==='POST' && /^\/channels\/\d+\/messages$/.test(route))
+   );
+   if (isPing || isPanelView) assertStorageHealthy();
    else await flushStorage();
    restStarted = performance.now();
    return await original.call(this, options);
