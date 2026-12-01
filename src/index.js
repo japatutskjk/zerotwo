@@ -19,7 +19,7 @@ import {installVoiceObserver,voiceIntents} from './modules/gincana/voiceObserver
 import {startScheduler} from './modules/gincana/schedulerService.js';
 import {startScoreboards} from './modules/gincana/scoreboardService.js';
 import { Client, Events, GatewayIntentBits } from 'discord.js';
-import { handlePrefixCommand } from './prefixCommands.js';
+import { handlePrefixCommand, commands, parsePrefixCommand } from './prefixCommands.js';
 import { handleGincanaInteraction } from './commands/utilitys/gincana.js';
 import { handleConfigInteraction } from './commands/utilitys/config.js';
 import { handleHelpInteraction } from './commands/utilitys/ajuda.js';
@@ -75,15 +75,21 @@ client.once(Events.ClientReady, (readyClient) => {
 client.on(Events.GuildCreate,guild=>{try{ensureGuildDefaults(guild.id);}catch(error){void reportCommandError(error,{guild,client},{command:'config',action:'guild_defaults'});}});
 
 client.on(Events.MessageCreate, async (message) => {
+  const started=performance.now();
+  const name=!message.author.bot && !message.webhookId && message.inGuild() && parsePrefixCommand(message.content)?.name;
   try {
     await handlePrefixCommand(message);
   } catch(error) {
     void reportCommandError(error,message);
     await message.reply({content:guidedError(error,message,{command:message.content?.match(/^zero\.([\w-]+)/)?.[1]||'gincana'}),allowedMentions:{parse:[],repliedUser:false}}).catch(failure=>{void reportCommandError(failure,message,{action:'error_response'});});
+  } finally {
+    if(commands.has(name)) operationalLog('info','command.prefix.'+name,{timings:{durationMs:Math.round(performance.now()-started)}});
   }
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  const started=performance.now();
+  const route=interaction.commandName || interaction.customId?.split(':',1)[0] || 'other';
   try {
     if(await congratulate(interaction)||await handleSlashCommand(interaction))return;
     interaction=resolvePanelInteraction(interaction);
@@ -92,6 +98,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
     await withPermissionPreview(interaction,()=>withCommandAudit(interaction,{},()=>withCommandErrorContext(interaction,{},async()=>{if (!await handleHelpInteraction(interaction) && !await handleConfigInteraction(interaction)) await handleGincanaInteraction(interaction);})));
   } catch(error) {
     await privateError(interaction,error);
+  } finally {
+    operationalLog('info','command.interaction.'+route,{timings:{durationMs:Math.round(performance.now()-started)}});
   }
 });
 

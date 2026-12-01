@@ -9,7 +9,8 @@ export function operationalLog(level,event,{error,guildId,operationId,timings}={
   const record={at:new Date().toISOString(),level:['error','warn','info'].includes(level)?level:'error',event:redact(event).slice(0,100)};
   if(guildId&&/^\d{17,20}$/.test(guildId))record.guildId=guildId;
   if(operationId)record.operationId=redact(operationId).slice(0,100);
-  if(timings)record.timings={persistenceMs:timings.persistenceMs,discordRestMs:timings.discordRestMs};
+  if(timings)record.timings={persistenceMs:timings.persistenceMs,discordRestMs:timings.discordRestMs,...(Number.isFinite(timings.durationMs)?{durationMs:timings.durationMs}:{})};
+  if(event==='discord.rest.slow'&&timings)record.message=`discord.rest.slow persistenceMs=${timings.persistenceMs} discordRestMs=${timings.discordRestMs??'pending'}`;
   if(error){record.error={name:['Error','TypeError','SyntaxError','RangeError','DiscordAPIError','HTTPError'].includes(error.name)?error.name:'Error'};if(Number.isSafeInteger(Number(error.code))&&String(error.code).length<=8)record.error.code=Number(error.code);if(Number.isInteger(error.status)&&error.status>=100&&error.status<=599)record.error.status=error.status;}
   (sink[record.level]||sink.error).call(sink,JSON.stringify(record));return record;
 }

@@ -29,7 +29,7 @@ export async function connectRepository(config,{onFailure=()=>{}}={}){
   async upload(file){const {error}=await api.storage.from(config.bucket).upload(objectKey(file.sha256),file.bytes,{contentType:'application/octet-stream',upsert:false});
    if(error){if(!['409','400'].includes(String(error.statusCode)))throw Error('Falha ao salvar arquivo privado no Supabase.');const bytes=await this.download(file);if(digest(bytes)!==file.sha256)throw Error('Arquivo existente diverge do hash esperado.');}
   },
-  async commit(snapshot,expected){return persistSnapshot(query,config.instance,snapshot,expected);},
+  async commit(snapshot,expected,previous){return persistSnapshot(query,config.instance,snapshot,expected,previous);},
   async ping(){await query('select 1');},
   async cleanup(){
    const old=await query('select sha256 from zero_two.garbage where instance=$1 limit 100',[config.instance]);if(!old.rows.length)return;
@@ -49,16 +49,31 @@ export async function connectRepository(config,{onFailure=()=>{}}={}){
  };
 }
 
-export async function persistSnapshot(query,instance,snapshot,expected){
+export async function persistSnapshot(query,instance,snapshot,expected,previous){
    await query('begin');
    try{
     const state=await query('update zero_two.instances set revision=revision+1,updated_at=now() where instance=$1 and revision=$2 returning revision',[instance,expected]);
     if(!state.rowCount)throw Error('A revisão do banco mudou fora desta instância.');
     // One transaction includes configuration, competition, ledger, outbox and
     // the private file manifest. Rows are isolated by instance and guild.
-    await query('delete from zero_two.documents where instance=$1',[instance]);
-    await query(`insert into zero_two.documents(instance,store,guild_id,value)
-      select $1,r.store,r.key,r.value from jsonb_to_recordset($2::jsonb) as r(store text,key text,value jsonb)`,[instance,JSON.stringify(snapshot.documents.map(row => row.store === 'gincanas.json' ? {...row, value:JSON.stringify(row.value)} : row))]);
+    let changed=snapshot.documents;
+    if(previous){
+     const key=row=>row.store+'/'+row.key;
+     const prior=new Map(previous.documents.map(row=>[key(row),row]));
+     changed=snapshot.documents.filter(row=>{
+      const old=prior.get(key(row));
+      prior.delete(key(row));
+      return !old || (old!==row && JSON.stringify(old.value)!==JSON.stringify(row.value));
+     });
+     if(prior.size)await query(`delete from zero_two.documents d using
+      jsonb_to_recordset($2::jsonb) as r(store text,key text)
+      where d.instance=$1 and d.store=r.store and d.guild_id=r.key`,
+      [instance,JSON.stringify([...prior.values()].map(({store,key})=>({store,key})))]);
+    }else await query('delete from zero_two.documents where instance=$1',[instance]);
+    if(changed.length)await query(`insert into zero_two.documents(instance,store,guild_id,value)
+      select $1,r.store,r.key,r.value from jsonb_to_recordset($2::jsonb) as r(store text,key text,value jsonb)
+      on conflict(instance,store,guild_id) do update set value=excluded.value`,
+      [instance,JSON.stringify(changed.map(row=>row.store==='gincanas.json'?{...row,value:JSON.stringify(row.value)}:row))]);
     await query(`insert into zero_two.garbage(instance,sha256)
       select distinct instance,sha256 from zero_two.files where instance=$1
       and sha256 not in (select r.sha256 from jsonb_to_recordset($2::jsonb) as r(sha256 text))

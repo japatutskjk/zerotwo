@@ -1,3 +1,5 @@
+import {sendPanelView} from '../../services/cloud/runtime.js';
+const navigation=new Set(['home','teams','ranking','missions','points','events','summary','history','eventhistory','refresh','team','mission','prev','next','rankprev','ranknext','memberprev','membernext','historyprev','historynext','rankequipes','rankmembros','backteam','selectevent']);
 import {discordTime,userTime} from './discordTime.js';
 import {openPrivateHelp} from '../../commands/utilitys/ajuda.js';
 import {publishCreatedMission} from './missionPublication.js';
@@ -38,7 +40,7 @@ async function publicRanking(i){
  await requireAccess(i.guild,i.user.id,i.channel);
  if(getEvent(i.guildId)?.id!==p.eventId)throw userError('O evento corrente mudou. Gere uma nova prévia com `zero.gincana ranking`.');
  const s=await newScreen(i,{page:'ranking',rankingKind:p.rankingKind,rankingTeamId:p.rankingTeamId,private:true});
- await i.editReply({...buildScreen(s),flags:v2});
+ await sendPanelView(()=>i.editReply({...buildScreen(s),flags:v2}));
  s.message=await i.fetchReply?.();
 }
 export async function handleInteraction(i){
@@ -69,7 +71,7 @@ export async function handleInteraction(i){
   if(action==='scorehistory'){admin();await openPrivateRanking(i,event?.id,{historyMode:true,target:s.historyTarget});return true;}
   if(action==='ranking'&&!s.private){
    const privateSession=await newScreen(i,{page:'ranking',rankingKind:'equipes',private:true});
-   await i.editReply({...buildScreen(privateSession),flags:v2});
+   await sendPanelView(()=>i.editReply({...buildScreen(privateSession),flags:v2}));
    privateSession.message=await i.fetchReply?.();return true;
   }
   if(forms.has(action)){
@@ -198,6 +200,7 @@ export async function handleInteraction(i){
    else operation(context,()=>updateMission(s.guildId,event?.id,s.missionId,verb));
   }
   if(!access.admin&&adminPages.has(s.page))throw userError('Esta página é exclusiva dos administradores.');
+  if(navigation.has(action)){await sendPanelView(()=>update(i,s));return true;}
   if(['confirm','userselect'].includes(action))await flushTeams(i.guild);await update(i,s);await refreshScreens(s.guildId,s);
  }catch(error){await privateError(i,error);}
  finally { release?.();try {const warning=await auditOperation(i.guild,auditId);if(warning)await i.followUp?.({content:warning,flags:MessageFlags.Ephemeral});}catch{} }
