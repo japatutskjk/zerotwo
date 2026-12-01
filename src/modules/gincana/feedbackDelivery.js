@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {ChannelType,EmbedBuilder,PermissionFlagsBits as P} from 'discord.js';
 import {readGincanaConfig,setGincanaConfig} from '../../services/guildConfig.js';
 import {readEvents} from '../../services/gincanaStore.js';
@@ -32,7 +33,8 @@ export async function deliverFeedback(guild,item){
   target=await guild.client.users.fetch(item.recipient);
  }else target=await feedbackRoom(guild,c);
  const embed=new EmbedBuilder().setColor(0xe85d98).setTitle('Resposta ao aviso').setAuthor({name:item.memberName,...(item.avatar?{iconURL:item.avatar}:{})}).addFields({name:'Membro',value:'<@'+item.userId+'> · '+item.userId},{name:'Aviso',value:notice.title},{name:'Resposta',value:announcementChoices[item.choice].label}).setFooter({text:'Zero Two • '+guild.name}).setTimestamp(new Date(item.at));
+ if(item.question)embed.addFields({name:'Dúvida do membro',value:item.question});
  if(item.avatar)embed.setThumbnail(item.avatar);
- const sent=await target.send({embeds:[embed],nonce:item.receipt,enforceNonce:true,allowedMentions:{parse:[]}});
+ const sent=await target.send({embeds:[embed],nonce:createHash('sha256').update(item.key).digest('hex').slice(0,24),enforceNonce:true,allowedMentions:{parse:[]}});
  return {messageId:sent.id};
 }

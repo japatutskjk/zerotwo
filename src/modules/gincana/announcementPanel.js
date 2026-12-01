@@ -4,7 +4,7 @@ import {emoji,emojis} from '../../services/emojis.js';
 import {panelMedia,mediaHeader,mediaURL} from '../../services/panelMedia.js';
 import {discordTime} from './discordTime.js';
 import {addPublicationGallery,withPublicationMedia} from './publicationMedia.js';
-export const announcementChoices={understood:{label:'Sim',emoji:'confirmacao'},question:{label:'Não entendi',emoji:'duvida'},unavailable:{label:'Não',emoji:'unadd'}};
+export const announcementChoices={understood:{label:'Sim',emoji:'confirmacao'},question:{label:'Não entendi',emoji:'duvida'},unavailable:{label:'Não',emoji:'unadd'},ask:{label:'Tirar dúvida',emoji:'duvida'}};
 export function announcementPanel(guild,event,record,author){
  const media=panelMedia(guild.id),title=`# ${emoji('megafone')} Central de avisos`,raw={type:17,accent_color:0xe85d98,components:[{type:10,content:title}]};
  if(event.gincanaFlowVersion!==1&&media.thumbnail)mediaHeader(raw,title,guild.iconURL?.({extension:'png',size:256}));

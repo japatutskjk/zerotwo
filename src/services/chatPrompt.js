@@ -4,8 +4,8 @@ const pending = new Set();
 export async function askInChat(interaction, text, apply) {
   const key = `${interaction.guildId}:${interaction.channelId}:${interaction.user.id}`;
   // A deferred component update owns the preview. Keep prompts in a separate private reply.
-  const separate = interaction.deferred || interaction.replied;
-  const sendPrompt = body => separate ? interaction.followUp(body) : interaction.reply(body);
+  const separate = (interaction.deferred || interaction.replied) && !interaction.ephemeral;
+  const sendPrompt = body => separate ? interaction.followUp(body) : interaction.deferred ? interaction.editReply({content:body.content}) : interaction.reply(body);
   let prompt;
   const editPrompt = body => separate ? interaction.webhook.editMessage(prompt.id, body) : interaction.editReply(body);
   if (pending.has(key)) return sendPrompt({ content: 'Você já tem uma solicitação aberta neste canal. Responda ou espere 10 minutos.', flags: MessageFlags.Ephemeral });

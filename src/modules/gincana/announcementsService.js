@@ -1,8 +1,9 @@
+import {emojis} from '../../services/emojis.js';
 import {createHash} from 'node:crypto';
 import {ChannelType} from 'discord.js';
 import {announcementWebhook,announcementAuthor} from './announcementWebhook.js';
 import {announcementPanel} from './announcementPanel.js';
-import {readEvents} from '../../services/gincanaStore.js';
+import {changeEvents,readEvents} from '../../services/gincanaStore.js';
 import {readGincanaConfig} from '../../services/guildConfig.js';
 import {getEvent} from '../../services/gincanaService.js';
 import {mutateEffect} from './outboxService.js';
@@ -33,4 +34,27 @@ export async function deliverAnnouncement(guild,item,{now=Date.now()}={}){
  mutateEffect(guild.id,item.key,e=>{e.webhookId=hook.id;e.deliveryStartedAt=new Date(now).toISOString();});
  try{const message=await hook.send({...announcementPanel(guild,current,record,author),username:author.name,...(author.avatar?{avatarURL:author.avatar}:{}),withComponents:true});return {messageId:message.id};}
  catch(error){if([400,403,404,429].includes(error.status))mutateEffect(guild.id,item.key,e=>{e.deliveryStartedAt=null;});throw error;}
+}
+
+export function scheduleAnnouncementButtons(gid){
+ const needs=e=>e.outbox.filter(o=>o.type==='announcement'&&o.status==='done'&&o.messageId&&o.webhookId&&!e.outbox.some(t=>t.key==='buttons4:'+o.messageId));
+ if(!readEvents(gid).some(e=>needs(e).length))return;
+ changeEvents(gid,events=>{for(const e of events)for(const o of needs(e)){
+  const key='buttons4:'+o.messageId;
+  e.outbox.push({key,id:key,type:'announcement_buttons',eventId:e.id,guildId:gid,channelId:o.channelId,announcementId:o.announcementId,sourceId:o.messageId,webhookId:o.webhookId,status:'pending',attempts:0,nextAttemptAt:0});
+ }});
+}
+export async function updateAnnouncementButtons(guild,item){
+ const channel=await guild.channels.fetch(item.channelId);
+ const hook=await announcementWebhook(guild,channel,{boundId:item.webhookId});
+ let msg;try{msg=await hook.fetchMessage(item.sourceId);}catch(err){if(err.code===10008)return {skipped:true};throw err;}
+ const components=msg.components.map(c=>c.toJSON());
+ const prefix='za1:'+item.eventId+':'+item.announcementId+':';
+ const row=components.flatMap(c=>c.components||[]).find(r=>r.type===1&&r.components?.some(b=>b.custom_id===prefix+'understood'));
+ if(!row)return {skipped:true};
+ if(!row.components.some(b=>b.custom_id===prefix+'ask')){
+  row.components.push({type:2,style:2,label:'Tirar dúvida',custom_id:prefix+'ask',emoji:emojis.duvida});
+  await hook.editMessage(item.sourceId,{components,withComponents:true,allowedMentions:{parse:[]}});
+ }
+ return {messageId:item.sourceId};
 }
