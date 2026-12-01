@@ -1,3 +1,4 @@
+import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import {ContainerBuilder,ActionRowBuilder,ButtonBuilder,ButtonStyle,MessageFlags,PermissionFlagsBits} from 'discord.js';
 import {jsonStore} from './jsonStore.js';
@@ -29,12 +30,15 @@ export async function marry(message,args){
   const entry={id:randomUUID(),users:ids,officiant:message.author.id,gif:gifs[index%gifs.length]};
   guild.weddingCount=index+1;guild.marriages.push(entry);return entry;
  });
+ const gif=gifs.includes(marriage.gif)?marriage.gif:gifs[0];
+ const name=new URL(gif).pathname.split('/').pop();
+ const attachment=fileURLToPath(new URL('../assets/weddings/'+name,import.meta.url));
  const box=new ContainerBuilder().setAccentColor(0xef91ac)
   .addTextDisplayComponents(t=>t.setContent('# '+emoji('love')+' Casamento'))
   .addTextDisplayComponents(t=>t.setContent(emoji('pontinhorosabrilhante')+' '+couple(marriage)+' acabaram de dizer **sim**!'))
-  .addMediaGalleryComponents(g=>g.addItems(i=>i.setURL(marriage.gif).setDescription('Beijo de Zero Two e Hiro')));
+  .addMediaGalleryComponents(g=>g.addItems(i=>i.setURL('attachment://'+name).setDescription('Beijo de Zero Two e Hiro')));
  const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('wedding:'+marriage.id).setStyle(ButtonStyle.Secondary).setEmoji(emojis.mensagemcoracao).setLabel('Felicitar o casal'));
- await message.channel.send({flags:MessageFlags.IsComponentsV2,components:[box,row],allowedMentions:{users:ids}});
+ await message.channel.send({flags:MessageFlags.IsComponentsV2,components:[box,row],files:[{attachment,name}],allowedMentions:{users:ids}});
 }
 export async function congratulate(i){
  if(!i.isButton?.()||!i.customId.startsWith('wedding:'))return false;
