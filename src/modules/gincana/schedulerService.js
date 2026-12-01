@@ -31,6 +31,13 @@ export function publishAnnouncement(gid,eid,body,ctx,{now=Date.now()}={}){return
 export function setEmergency(gid,eid,active,reason,ctx,{now=Date.now()}={}){if(!String(reason||'').trim()||String(reason).length>400)throw userError('Justifique a manutenção/retomada em privado (até 400 caracteres).');return write(gid,eid,{...ctx,type:active?'emergency-pause':'emergency-resume',reason,reasonPrivate:true,now},e=>{if(!!e.emergency?.active===active)throw userError('A manutenção já está nesse estado.');e.emergency={active,at:new Date(now).toISOString(),actorId:ctx.actorId};(e.emergencyHistory??=[]).push({...e.emergency,reason});},{emergency:true});}
 export function cancelJob(gid,eid,id,ctx){return write(gid,eid,{...ctx,type:'job-cancel'},e=>{const j=e.scheduledJobs?.find(j=>j.id===id);if(!j||!jobActive(j))throw userError('Tarefa não está pendente.');j.status='cancelled';j.lastError='Cancelada pela staff.';});}
 export function recoverScheduledJobs(gid){operation({type:'scheduler-recovery'},()=>changeEvents(gid,events=>{for(const e of events)for(const j of e.scheduledJobs||[])if(j.status==='processing'){j.status=j.attempts>=5?'repair_required':'pending';j.nextAttemptAt=0;j.recovered=true;}}));}
+function needsCalendarRebase(event,zone){
+ const jobs=event.scheduledJobs||[];
+ return jobs.some(j=>j.type==='announcement'&&jobActive(j)&&j.payload?.local&&j.payload.timeZone!==zone)
+  ||event.missions.some(m=>m.automation?.enabled&&m.automation.timeZone!==zone
+    &&(m.automation.localOpens||m.automation.localCloses)&&!['closed','cancelled'].includes(m.status)
+    &&jobs.some(j=>j.missionId===m.id&&jobActive(j)));
+}
 function rebaseCalendars(gid,eid,now){operation({type:'scheduler-calendar-sync',now},()=>changeEvents(gid,events=>{const e=events.find(e=>e.id===eid),cfg=readGincanaConfig(gid),zone=cfg.timeZone||'America/Sao_Paulo';if(!e)return;for(const m of e.missions){const p=m.automation;if(!p?.enabled||p.timeZone===zone||(!p.localOpens&&!p.localCloses)||['closed','cancelled'].includes(m.status)||!(e.scheduledJobs||[]).some(j=>j.missionId===m.id&&jobActive(j)))continue;
  if((e.scheduledJobs||[]).some(j=>j.missionId===m.id&&j.status==='paused'&&j.clock==='remaining')){p.timeZone=zone;continue;}
  try{const start=p.localOpens?scheduleInstant(p.localOpens,zone)?.utc:m.opensAt,end=p.localCloses?scheduleInstant(p.localCloses,zone)?.utc:m.closesAt;if(!end||Date.parse(end)<=now||(start&&Date.parse(end)<=Date.parse(start))||(m.status==='scheduled'&&(!start||Date.parse(start)<=now)))throw Error('Janela vencida.');m.opensAt=start;m.closesAt=end;planJobs(e,gid,m,{...p,timeZone:zone},now);}catch{cancelMissionJobs(e,m.id,'Mudança de fuso exige novo calendário.');p.reviewRequired=true;p.timeZone=zone;}
@@ -39,7 +46,9 @@ function rebaseCalendars(gid,eid,now){operation({type:'scheduler-calendar-sync',
 const running=new Set();
 export async function processScheduledJobs(gid,{now=Date.now(),clock=()=>now,limit=25,beforeExecute}={}){
  if(running.has(gid))return;const cfg=readGincanaConfig(gid);if(!cfg.enabled||!cfg.scheduler?.enabled)return;const current=getEvent(gid);if(!current||['finished','archived'].includes(current.status))return;running.add(gid);
- try{rebaseCalendars(gid,current.id,now);const jobs=(eventFor(gid,current.id).scheduledJobs||[]).filter(j=>['pending','error'].includes(j.status)&&Date.parse(j.dueAt)<=now&&(j.nextAttemptAt||0)<=now).sort((a,b)=>Date.parse(a.dueAt)-Date.parse(b.dueAt)||a.id.localeCompare(b.id)).slice(0,limit);
+ try{let scheduled=current.scheduledJobs||[];
+ if(needsCalendarRebase(current,cfg.timeZone||'America/Sao_Paulo')){rebaseCalendars(gid,current.id,now);scheduled=eventFor(gid,current.id).scheduledJobs||[];}
+ const jobs=scheduled.filter(j=>['pending','error'].includes(j.status)&&Date.parse(j.dueAt)<=now&&(j.nextAttemptAt||0)<=now).sort((a,b)=>Date.parse(a.dueAt)-Date.parse(b.dueAt)||a.id.localeCompare(b.id)).slice(0,limit);
  for(const candidate of jobs){let claim;operation({type:'job-claim',now},()=>changeEvents(gid,events=>{const e=events.find(e=>e.id===current.id),j=e?.scheduledJobs?.find(j=>j.id===candidate.id);if(!j||!['pending','error'].includes(j.status)||e.emergency?.active||e.status==='paused')return;j.status='processing';j.attempts++;j.claimedAt=new Date(now).toISOString();claim=j.id;}));if(!claim)continue;
  try{await beforeExecute?.(candidate);const runNow=clock();operation({operationId:`job:${candidate.id}`,actorId:candidate.actorId,type:'job-execute',now:runNow},()=>changeEvents(gid,events=>{
   const now=runNow;const e=events.find(e=>e.id===current.id),j=e?.scheduledJobs?.find(j=>j.id===claim),policy=readGincanaConfig(gid);if(!j||j.status!=='processing')return;if(!policy.enabled||!policy.scheduler?.enabled||getEvent(gid)?.id!==e.id||e.emergency?.active||e.status==='paused'){throw Object.assign(Error('Execução suspensa.'),{deferred:true});}

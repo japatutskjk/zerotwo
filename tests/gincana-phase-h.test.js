@@ -80,3 +80,12 @@ test('H/inscrito que sai durante manutenção libera vaga sem promover fila ante
 test('H/finalizar e reabrir edição não rearma planos antigos por mudança de fuso',async()=>{const s=setup(),day=new Date(s.now+86400000).toISOString().slice(0,10);scheduler.scheduleMission(s.g.id,s.eventId,s.missionId,{opensAt:day+' 19:00',closesAt:day+' 23:00',clock:'calendar'},ctx(s),{now:s.now});const count=jobs(s).length;events.transitionEvent(s.g.id,s.eventId,'finalizar');assert.equal(mission(s).automation.enabled,false);events.transitionEvent(s.g.id,s.eventId,'reabrir',true,'Correção administrativa');events.transitionEvent(s.g.id,s.eventId,'retomar');config.setGincanaConfig(s.g.id,{timeZone:'UTC'});await tick(s,0);assert.equal(jobs(s).length,count);assert.ok(jobs(s).every(j=>j.status==='cancelled'));});
 test('H/tarefa em revisão não é reiniciada implicitamente quando muda o fuso',async()=>{const s=setup(),day=new Date(s.now+86400000).toISOString().slice(0,10);scheduler.scheduleMission(s.g.id,s.eventId,s.missionId,{opensAt:day+' 19:00',closesAt:day+' 23:00',clock:'calendar'},ctx(s),{now:s.now});change(s,e=>e.scheduledJobs.forEach(j=>j.status='repair_required'));const count=jobs(s).length;config.setGincanaConfig(s.g.id,{timeZone:'UTC'});await tick(s,0);assert.equal(jobs(s).length,count);assert.ok(jobs(s).every(j=>j.status==='repair_required'));});
 test('H/aviso automático sem canal permanece pendente e espera não consome tentativas de HTTP',async()=>{const s=setup();plan(s);config.setGincanaConfig(s.g.id,{publicationChannelId:null});await tick(s,3600000);assert.ok(event(s).announcements.some(a=>a.kind==='mission_open'));await run(s,3600000);let task=event(s).outbox.find(t=>t.type==='announcement');assert.equal(task.status,'waiting_config');assert.equal(task.attempts,0);assert.equal(s.channel.sent.length,0);config.setGincanaConfig(s.g.id,{publicationChannelId:s.channel.id});await run(s,3631000);task=event(s).outbox.find(t=>t.type==='announcement');assert.equal(task.status,'done');assert.equal(s.channel.sent.length,1);});
+
+test('Scheduler ocioso preserva o arquivo ativo e seu inode',async()=>{
+ const s=setup(),file=path.join(dir,'gincanas.json');
+ const before=fs.statSync(file,{bigint:true});
+ await tick(s,0);
+ const after=fs.statSync(file,{bigint:true});
+ assert.equal(after.ino,before.ino);
+ assert.equal(after.mtimeNs,before.mtimeNs);
+});
