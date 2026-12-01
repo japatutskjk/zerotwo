@@ -1,3 +1,4 @@
+import {handleCapacitySelect} from './capacityMigration.js';
 import {openNotificationPreferences,requireNotificationConsent} from './notificationPanels.js';
 import {notificationStats} from './notificationService.js';
 import {randomUUID} from 'node:crypto';
@@ -6,7 +7,7 @@ import {newSession,getSession,privateError} from '../../services/panels.js';
 import {getEvent,ownTeam,validateMember} from '../../services/gincanaService.js';
 import {readGincanaConfig,setGincanaConfig,resetGincanaConfig,isOwner} from '../../services/guildConfig.js';
 import {readEvents,changeEvents} from '../../services/gincanaStore.js';
-import {userError} from '../../services/chatPrompt.js';
+import {userError,askInChat} from '../../services/chatPrompt.js';
 import {requireAccess} from './access.js';
 import {operation} from './operationContext.js';
 import {openFiveGincana,createFiveTeams,publishFiveSignup,setFiveEnrollment,requestFiveTeam,decideFiveRequest,cancelFiveRequest,prepareFiveGame,fiveMode,FIVE_GAMES,enqueueReviewSync} from './gincanaFiveService.js';
@@ -109,12 +110,13 @@ async function publicInteraction(i){
 }
 
 export async function handleFiveInteraction(i){
+ if(await handleCapacitySelect(i))return true;
  if(i.customId?.startsWith('g2:')&&i.customId.split(':')[2]==='fivehome'){try{getSession(i,'g2');if(!i.deferred&&!i.replied)await i.deferReply({flags:MessageFlags.Ephemeral});await privatePanel(i);}catch(error){await privateError(i,error);}return true;}
  if(!i.customId||!['f5:','s5p:','r5p:'].some(p=>i.customId.startsWith(p)))return false;let s,locked=false;
  try{
   if(!i.customId.startsWith('f5:')){await publicInteraction(i);return true;}
   const [,,action,target]=i.customId.split(':');s=getSession(i,'f5',{allowPublic:action==='open'});
-  const modal=['new','createteams','writenotice','noticeimage'].includes(action);
+  const modal=['new','createteams','noticefield','noticeimage'].includes(action);
   if(!i.deferred&&!i.replied){if(action==='open'||action==='notifications')await i.deferReply({flags:MessageFlags.Ephemeral});else if(!modal)await i.deferUpdate();}
   let a=await access(i,s),ctx=context(i,a);
   if(action==='notifications'){await openNotificationPreferences(i,{eventId:s.eventId});return true;}
@@ -124,6 +126,24 @@ export async function handleFiveInteraction(i){
   if(['channels','presenters'].includes(action)){s.fivePage=action;s.configExpected=JSON.stringify(readGincanaConfig(i.guildId));}
   else if(action==='settingsmore'){if(i.values[0]==='advanced'){const {openConfigSection}=await import('../../commands/utilitys/config.js');await openConfigSection(i,'gincana');return true;}if(i.values[0]!=='reset')throw userError('Configuração inválida.');remember(s,{kind:'resetconfig',danger:true,expected:JSON.stringify(a.config),summary:'Redefinir as configurações deste servidor? A gincana será desativada e os canais/administradores voltarão ao padrão. Equipes, inscrições, pontos e resultados serão preservados. Depois, configure novamente em `zero.config automatica`.'});}
   else if(action==='enable'){operation(ctx,()=>setGincanaConfig(i.guildId,{enabled:true,gincanaFlowVersion:1}));s.notice='Gincana ativada. Agora abra a gincana e crie as cinco equipes.';s.fivePage='home';}
+  else if(action==='writenotice'){
+   staffOnly(a);if(!a.config.publicationChannelId)throw userError('Escolha o canal de avisos em zero.gincana canais.');
+   s.noticeChannelId=a.config.publicationChannelId;s.fivePage='notice';
+  }
+  else if(action==='cancelnotice'){staffOnly(a);s.noticeDraft=null;s.noticeTitle=null;s.noticeMedia=null;s.fivePage='publications';}
+  else if(action==='noticefield'){
+   staffOnly(a);if(s.fivePage!=='notice')throw userError('Abra Escrever aviso novamente.');
+   const field=i.values[0],render=()=>buildFivePanel(s);
+   if(field==='image'){await collectPublicationMedia(i,s,{authorize:async()=>{const accessNow=await access(i,s);staffOnly(accessNow);return context(i,accessNow);},apply:ref=>{s.noticeMedia=ref;},render});return true;}
+   if(!['title','body'].includes(field))throw userError('Campo desconhecido.');
+   const max=field==='title'?100:1500;
+   await askInChat(i,'Envie '+(field==='title'?'o título':'a descrição')+' do aviso no chat com até '+max+' caracteres.',async value=>{
+    staffOnly(await access(i,s));if(!value||value.length>max)throw userError('Use de 1 a '+max+' caracteres.');
+    if(field==='title')s.noticeTitle=value;else s.noticeDraft=value;
+    if(s.render)await s.render(render());else await s.message.edit(render());
+    return 'Prévia atualizada.';
+   });return true;
+  }
   else if(action==='noticeimage'){staffOnly(a);if(!s.noticeDraft)throw userError('Escreva o aviso antes de adicionar a imagem.');await collectPublicationMedia(i,s,{authorize:async()=>{const a=await access(i,s);staffOnly(a);return context(i,a);},apply:ref=>{s.noticeMedia=ref;s.fivePage='notice';},render:()=>buildFivePanel(s)});return true;}
   else if(action==='removenoticeimage'){staffOnly(a);s.noticeMedia=null;s.fivePage='notice';}
   else if(modal){
@@ -189,7 +209,7 @@ export async function handleFiveInteraction(i){
   else if(action==='sendnotice'){
    if(!s.noticeDraft||s.noticeChannelId!==a.config.publicationChannelId)throw userError('O texto ou canal do aviso mudou. Abra Escrever aviso e revise novamente.');
    const member=await i.guild.members.fetch({user:i.user.id,force:true});a=await access(i,s);staffOnly(a);if(s.noticeChannelId!==a.config.publicationChannelId)throw userError('O destino mudou. Revise o aviso novamente.');
-   const id=publishAnnouncement(i.guildId,s.eventId,s.noticeDraft,{...ctx,admin:a.admin,mediaRef:s.noticeMedia||null,author:{name:member.displayName||i.user.username,avatar:member.displayAvatarURL?.({extension:'png',size:128})||null}});s.noticeDraft=null;s.noticeMedia=null;
+   const id=publishAnnouncement(i.guildId,s.eventId,s.noticeDraft,{...ctx,admin:a.admin,title:s.noticeTitle,mediaRef:s.noticeMedia||null,author:{name:member.displayName||i.user.username,avatar:member.displayAvatarURL?.({extension:'png',size:128})||null}});s.noticeDraft=null;s.noticeTitle=null;s.noticeMedia=null;
    await processOutbox(i.guildId,{announcement:item=>deliverAnnouncement(i.guild,item)},{limit:50});s.fivePage='publications';s.notice=event(s).outbox.find(t=>t.type==='announcement'&&t.announcementId===id)?.status==='done'?'Aviso publicado com seu nome e avatar.':'Aviso salvo na fila de publicação. Confira o canal de avisos; use o diagnóstico se o envio continuar pendente.';
   }else if(['home','profile','teams','signup','mine','days','settings','publications','ranking'].includes(action)){s.fivePage=action;s.notice=null;if(action==='teams')s.teamId=null;}
   else if(action==='refresh'){await flushFive(i.guild);}

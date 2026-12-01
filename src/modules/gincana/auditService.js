@@ -1,3 +1,5 @@
+import {deliverFeedback} from './feedbackDelivery.js';
+import {migrateMyrothCapacity,sendCapacityNotice} from './capacityMigration.js';
 import {syncFunctionRoles} from './functionRoles.js';
 import {guildResetting} from '../../services/guildActivity.js';
 import {gameDeliveryHandlers,refreshGameRoomAccess} from './gameRooms.js';
@@ -66,13 +68,13 @@ export async function auditOperation(guild, operationId) {
 export function startOutbox(client){
  const recovered=new Set(),queueChecks=new Map();let busy=false;
  const tick=async()=>{if(busy)return;busy=true;try{for(const guild of client.guilds.cache.values()){if(guildResetting(guild.id))continue;
-   if(!recovered.has(guild.id)){recoverOutbox(guild.id);recovered.add(guild.id);}
+   if(!recovered.has(guild.id)){migrateMyrothCapacity(guild);recoverOutbox(guild.id);recovered.add(guild.id);}
    try { await syncFunctionRoles(guild); } catch (error) { console.error('Sincronização de cargos da gincana pendente', guild.id, error.code || error.name); }
    refreshFiveAccess(guild);refreshGameRoomAccess(guild);
    const current=registrationEvent(guild.id),r=current?.registration;if(readGincanaConfig(guild.id).enabled&&!current?.emergency?.active&&current?.status==='preparation'&&r&&!r.distributed&&r.entries.some(e=>e.status==='waitlisted')&&occupied(current,r)<r.limit&&(queueChecks.get(guild.id)||0)<Date.now()){queueChecks.set(guild.id,Date.now()+30000);await reconcileQueue(guild,current.id,{type:'registration-queue-recovery'});}
    const beforeVersion=readEvents(guild.id).reduce((n,e)=>n+(e.version||0),0);
    await processOutbox(guild.id,{
-    ...fiveHandlers(guild),...gameDeliveryHandlers(guild),
+    notice_feedback:item=>deliverFeedback(guild,item),capacity_notice:item=>sendCapacityNotice(guild,item),...fiveHandlers(guild),...gameDeliveryHandlers(guild),
     prize_delivery:item=>deliverPrize(guild,item),
     hall_publication:item=>deliverHall(guild,item),
     event_archive:item=>deliverArchive(guild,item),

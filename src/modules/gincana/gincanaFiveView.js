@@ -102,7 +102,10 @@ export function buildFivePanel(s){
   add(`🔎 **Pistas e missões:** ${c.missionChannelId?`<#${c.missionChannelId}>`:'Escolha o canal em Canais'}\n📣 **Avisos gerais:** ${c.publicationChannelId?`<#${c.publicationChannelId}>`:'Escolha o canal em Canais'}\n> Publique pistas como missões e avisos com seu nome e avatar.`);
   controls(b(s,'writenotice','📣 Escrever aviso',ButtonStyle.Primary),b(s,'missions','🔎 Criar pista / missão'),...(owner?[b(s,'channels','📍 Escolher canais')]:[]));back();
  }else if(page==='notice'){
-  add(`**Prévia do aviso**\n${safe(s.noticeDraft,1500)}\n-# Destino: <#${s.noticeChannelId}> · DMs somente a participantes que ativaram avisos; até 50 pessoas, uma tentativa a cada 30s. Seu nome e avatar aparecerão na publicação.`);addPublicationGallery(box,s.noticeMedia);controls(b(s,'sendnotice','📨 Publicar aviso',ButtonStyle.Success),b(s,'noticeimage','🖼️ Adicionar imagem'),...(s.noticeMedia?[b(s,'removenoticeimage','Remover imagem')]:[]),b(s,'writenotice','✏️ Editar'),b(s,'publications','Cancelar'));
+  add(`### ${safe(s.noticeTitle||'Aviso da comunidade',100)}\n${safe(s.noticeDraft||'Escolha Editar descrição para escrever o comunicado.',1500)}\n-# Prévia para <#${s.noticeChannelId}>`);
+  addPublicationGallery(box,s.noticeMedia);
+  box.addActionRowComponents(menu(s,'noticefield','Editar aviso',[opt('title','Editar título','Até 100 caracteres','receipt'),opt('body','Editar descrição','Até 1.500 caracteres','megafone'),opt('image','Editar imagem','Envie um anexo ou link no chat','friends')]));
+  controls(b(s,'sendnotice','📨 Publicar aviso',ButtonStyle.Success).setDisabled(!s.noticeDraft),b(s,'cancelnotice','Cancelar'),...(s.noticeMedia?[b(s,'removenoticeimage','Remover imagem')]:[]));
  }else if(page==='settings'){
   add('Prepare os canais e os cinco apresentadores. Depois volte às equipes para acompanhar a preparação.');if(owner)controls(b(s,'channels','📍 Canais'),b(s,'presenters','🎤 Cinco apresentadores'),b(s,'automaticchannels','🏗️ Criar canais públicos'));controls(b(s,'teams','👥 Equipes'),b(s,'home','🏠 Início'));
   if(owner)box.addActionRowComponents(menu(s,'settingsmore','Outras configurações',[opt('advanced','Configurações avançadas','Regras, cargos, permissões e opções extras','adminpink'),opt('reset','Redefinir configurações','Desativa a gincana e preserva os dados da competição','receipt')]));

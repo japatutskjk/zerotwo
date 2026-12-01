@@ -1,3 +1,5 @@
+import {feedbackRecipients} from './feedbackDelivery.js';
+import {readGincanaConfig} from '../../services/guildConfig.js';
 import {MessageFlags,PermissionFlagsBits as P} from 'discord.js';
 import {readEvents,changeEvents} from '../../services/gincanaStore.js';
 import {operation} from './operationContext.js';
@@ -12,7 +14,12 @@ export async function handleAnnouncementResponse(i){
   await i.deferReply({flags:MessageFlags.Ephemeral});
   const member=await i.guild.members.fetch({user:i.user.id,force:true});if(member.user.bot||!i.channel?.permissionsFor(member)?.has(P.ViewChannel))throw userError('É necessário ser membro e ter acesso ao canal deste aviso.');
   const find=()=>{const event=readEvents(i.guildId).find(e=>e.id===eid),record=event?.announcements?.find(a=>a.id===aid),delivery=event?.outbox.find(o=>o.type==='announcement'&&o.announcementId===aid);if(!record||!delivery||delivery.status!=='done'||delivery.messageId!==i.message?.id||delivery.channelId!==i.channelId||(delivery.webhookId&&delivery.webhookId!==i.message.webhookId))throw userError('Este aviso ainda não foi confirmado ou pertence a outra mensagem/canal. Atualize e tente novamente.');return delivery;};find();
-  operation({actorId:i.user.id,type:'announcement-response'},()=>changeEvents(i.guildId,events=>{find();const effect=events.find(e=>e.id===eid).outbox.find(o=>o.type==='announcement'&&o.announcementId===aid);effect.feedback??={users:{},receipts:{}};if(effect.feedback.receipts[i.id])return;effect.feedback.users[i.user.id]={choice,at:new Date().toISOString()};effect.feedback.receipts[i.id]=true;}));
+  operation({actorId:i.user.id,type:'announcement-response'},()=>changeEvents(i.guildId,events=>{find();const effect=events.find(e=>e.id===eid).outbox.find(o=>o.type==='announcement'&&o.announcementId===aid);effect.feedback??={users:{},receipts:{}};if(effect.feedback.receipts[i.id])return;effect.feedback.users[i.user.id]={choice,at:new Date().toISOString()};effect.feedback.receipts[i.id]=true;
+   const event=events.find(e=>e.id===eid),at=effect.feedback.users[i.user.id].at;
+   for(const recipient of [null,...feedbackRecipients(i.guild,readGincanaConfig(i.guildId))]){
+    const key='feedback:'+i.id+':'+(recipient||'room');
+    event.outbox.push({key,id:key,type:'notice_feedback',eventId:eid,guildId:i.guildId,announcementId:aid,userId:i.user.id,memberName:member.displayName||i.user.username,avatar:i.user.displayAvatarURL?.({size:128}),choice,at,receipt:i.id,recipient,status:'pending',attempts:0,nextAttemptAt:0});
+   }}));
   const selected=announcementChoices[choice];await i.editReply({content:`${emoji(selected.emoji)} **${selected.label}** — resposta registrada.\nSomente você vê esta confirmação. Para mudar, escolha outra opção no aviso.`,allowedMentions:{parse:[]}});
  }catch(error){await privateError(i,error);}return true;
 }
