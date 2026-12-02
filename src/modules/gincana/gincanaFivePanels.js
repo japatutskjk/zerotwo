@@ -127,6 +127,9 @@ async function publicInteraction(i){
 }
 
 export async function handleFiveInteraction(i){
+ if(i.customId?.startsWith('dayaward:')){
+  try{await i.deferReply({flags:MessageFlags.Ephemeral});const [,eid,page]=i.customId.split(':');if(event(i)?.id!==eid)throw userError('Esta premiação pertence a uma edição anterior.');await privatePanel(i,{fivePage:page==='team'&&!ownTeam(event(i),i.user.id)?'teams':page});}catch(error){await privateError(i,error);}return true;
+ }
  if(await handleCapacitySelect(i))return true;
  if(i.customId?.startsWith('g2:')&&i.customId.split(':')[2]==='fivehome'){try{getSession(i,'g2');if(!i.deferred&&!i.replied)await i.deferReply({flags:MessageFlags.Ephemeral});await privatePanel(i);}catch(error){await privateError(i,error);}return true;}
  if(!i.customId||!['f5:','s5p:','r5p:'].some(p=>i.customId.startsWith(p)))return false;let s,locked=false;
@@ -239,6 +242,8 @@ export async function handleFiveInteraction(i){
 
 export async function handleFiveCommand(message,args=[]){
  const [raw,...rest]=args,action=raw?.toLowerCase();
+ if(action==='premiar'){const {awardDay}=await import('./dayAward.js');await awardDay(message,rest);return true;}
+ if(['missao','missoes','entregas','minijogo','quiz','caca','anagrama','memoria','bingo'].includes(action))throw userError('Esse recurso foi encerrado. Consulte zero.gincana ajuda.');
  if(action==='ajuda'){const {openGincanaHelp}=await import('../../commands/utilitys/ajuda.js');await openGincanaHelp(message);return true;}
  if(action==='vercomo'){await openPreviewEntry(message);return true;}
  if(usesFiveFlow(message.guildId)&&action==='minijogo'&&rest[0]==='publicar'){const a=await access(message);staffOnly(a);const e=event(message),m=e?.missions.find(m=>m.id===rest[1]||String(m.number)===rest[1]);if(m?.engineVersion!==3)throw userError('Use `zero.gincana minijogo publicar <número>` e escolha um mini-jogo existente.');const {publishGameNow}=await import('./gamePublicPanels.js');const p=await publishGameNow(message.guild,e.id,m.id,{...context(message,a),username:message.author.username});await message.reply({content:p.messageId?`Mini-jogo publicado em <#${p.channelId}>.`:'Publicação salva. Confira permissões e acompanhe o painel do jogo.',allowedMentions:{parse:[],repliedUser:false}});return true;}

@@ -20,7 +20,7 @@ const opt=(value,label,description,icon='friends')=>({value,label:label.slice(0,
 
 export function buildFivePanel(s){
  const e=getEvent(s.guildId),c=readGincanaConfig(s.guildId),mine=ownTeam(e,s.ownerId),admin=s.admin===true,owner=isOwner(s.guild,s.ownerId),page=s.fivePage||'home';
- const titles={home:'Gincana',teams:'As cinco equipes',team:'Sua próxima equipe',signup:'Inscrições',mine:'Minha inscrição',requests:'Pedidos para a equipe',days:'Cinco dias de desafios',channels:'Canais da gincana',presenters:'Apresentadores',publications:'Pistas e avisos',notice:'Escrever aviso',confirm:'Revisar alteração',leadership:'Líder e vice',ranking:'Ranking'};
+ const titles={home:'Gincana',teams:'As cinco equipes',team:'Sua próxima equipe',signup:'Inscrições',mine:'Minha inscrição',requests:'Pedidos para a equipe',days:'Cinco dias de desafios',channels:'Canais da gincana',presenters:'Apresentadores',publications:'Avisos',notice:'Escrever aviso',confirm:'Revisar alteração',leadership:'Líder e vice',ranking:'Ranking'};
  const profile=s.profile||gincanaProfile(s.guild||{id:s.guildId},s.ownerId,e,{admin});
  const box=decoratedContainer({...s,noMedia:true,kind:'g2',page:page==='home'?'home':page},`# ${emoji('trofeurosa')} ${titles[page]||'Gincana'}`,page==='home'?`Visualizando como: ${profile.label}${profile.simulated?' · Simulação':''}`:'');
  let card;
@@ -61,8 +61,8 @@ export function buildFivePanel(s){
   add(`**${safe(e.name)}** · ${statuses[e.status]}\n> ${admin?'Prepare as equipes, publique as inscrições e apresente os desafios.':'Escolha sua equipe e participe de cinco dias de desafios.'}`);
   add(`${emoji('friends')} **Equipes:** ${e.teams.length}/5 · **Líderes:** ${e.teams.filter(t=>t.leaderId).length}/5\n${emoji('user')} **Sua equipe:** ${mine?safe(mine.name):'Ainda não escolhida'}\n${emoji('receipt')} **Inscrições:** ${e.enrollment.open?'Abertas':'Fechadas'}`);
   separator(box);
-  if(admin){controls(b(s,'teams','👥 Equipes',ButtonStyle.Primary),b(s,'signup','📝 Inscrições'),b(s,'days','🎮 Dias e jogos'));controls(b(s,'publications','📣 Pistas e avisos'),b(s,'settings','⚙️ Preparação'));}
-  else{controls(b(s,mine?'team':'teams',mine?'👥 Minha equipe':'👥 Escolher equipe',ButtonStyle.Primary,mine?.id||''),b(s,'mine','📝 Minha inscrição'),b(s,'days','🎮 Mini-jogos'));controls(b(s,'clues','🔎 Pistas'),b(s,'ranking','🏆 Ranking'));}
+  if(admin){controls(b(s,'teams','👥 Equipes',ButtonStyle.Primary),b(s,'signup','📝 Inscrições'),b(s,'ranking','🏆 Ranking'));controls(b(s,'publications','📣 Avisos'),b(s,'settings','⚙️ Preparação'));}
+  else{controls(b(s,mine?'team':'teams',mine?'👥 Minha equipe':'👥 Escolher equipe',ButtonStyle.Primary,mine?.id||''),b(s,'mine','📝 Minha inscrição'));controls(b(s,'ranking','🏆 Ranking'));}
  }else if(page==='teams'){
   add('Cinco equipes, cinco líderes e uma disputa em conjunto. Escolha uma equipe para ver os detalhes.');
   if(e.teams.length)box.addActionRowComponents(menu(s,'teamselect','Conhecer uma equipe',e.teams.map(t=>opt(t.id,`#${t.number} · Equipe ${t.name}`,`${t.members.length} integrantes · ${t.leaderId?'líder escolhido':'vaga de líder'}`))));
@@ -73,7 +73,7 @@ export function buildFivePanel(s){
   add(`## ${emoji('friends')} Equipe ${safe(t.name)}\n**Número:** ${t.number} · **Integrantes:** ${t.members.length}/${t.maxMembers??c.maxMembersPerTeam}\n**Líder:** ${t.leaderId?`<@${t.leaderId}>`:'Vaga disponível'} · **Vice:** ${t.viceId?`<@${t.viceId}>`:'Não escolhido'}`);
   if(page==='leadership'&&admin){add('Escolha alguém que já pertence à equipe. A mudança será confirmada antes de salvar.');for(const [slot,label]of [['leader','Líder'],['vice','Vice']])box.addActionRowComponents(row(new UserSelectMenuBuilder().setCustomId(customId(s,'leaderselect',slot)).setPlaceholder(`Escolher ${label.toLowerCase()}`).setMaxValues(1)));controls(b(s,'team','↩️ Equipe',ButtonStyle.Secondary,t.id));}
   else{
-   if(mine?.id===t.id){if(t.textChannelId)add(`Seu espaço: <#${t.textChannelId}>\n> Conversem, acompanhem as pistas e preparem-se para os jogos.`);controls(b(s,'days','🎮 Ver desafios'),b(s,'ranking','🏆 Ranking'));}
+   if(mine?.id===t.id){if(t.textChannelId)add(`Seu espaço: <#${t.textChannelId}>\n> Conversem, acompanhem as pistas e preparem-se para os jogos.`);controls(b(s,'ranking','🏆 Ranking'));}
    else if(e.enrollment.open&&!mine)controls(b(s,'apply','📝 Solicitar entrada',ButtonStyle.Primary,t.id),b(s,'applyleader','👑 Quero ser líder',ButtonStyle.Secondary,t.id).setDisabled(!!t.leaderId));
    if(admin||(profile.teamId===t.id&&['leader','vice'].includes(profile.role)))controls(b(s,'requests','📋 Avaliar solicitações',ButtonStyle.Secondary,t.id),...(admin?[b(s,'leadership','👑 Líder e vice',ButtonStyle.Secondary,t.id)]:[]));
    if(admin){add(`**Chat da equipe:** ${t.textChannelId?`<#${t.textChannelId}>`:'Em preparação'}\n**Solicitações privadas:** ${t.reviewChannelId?`<#${t.reviewChannelId}>`:'Em preparação'}`);if(t.provisionStatus!=='ready'||!t.reviewChannelId)add('**Preparação pendente.** O bot precisa Gerenciar cargos/canais e um cargo acima das equipes. Ajuste as permissões e use Preparar recursos novamente.');controls(b(s,'repairresources','🛠️ Preparar recursos novamente',ButtonStyle.Secondary,t.id));}
@@ -82,7 +82,7 @@ export function buildFivePanel(s){
  }else if(page==='mine'){
   const r=e.enrollment.requests.filter(r=>r.userId===s.ownerId).at(-1),t=r&&e.teams.find(t=>t.id===r.teamId);
   add(mine?`Você faz parte da **Equipe ${safe(mine.name)}**. Veja as pistas e prepare-se para os desafios.`:r?`**Equipe ${safe(t?.name)}** · ${states[r.status]}\n> ${r.status==='pending'?'Sua solicitação está com a liderança e administração. Você pode explorar a gincana enquanto aguarda.':'Você pode consultar as equipes e enviar um novo pedido, se as inscrições estiverem abertas.'}`:'Você ainda não enviou uma solicitação. Conheça as equipes e escolha onde deseja participar.');
-  if(r?.status==='pending')controls(b(s,'cancelrequest','Cancelar solicitação',ButtonStyle.Secondary,r.id));controls(b(s,'teams','👥 Ver equipes'),b(s,'days','🎮 Conhecer os jogos'));back();
+  if(r?.status==='pending')controls(b(s,'cancelrequest','Cancelar solicitação',ButtonStyle.Secondary,r.id));controls(b(s,'teams','👥 Ver equipes'));back();
  }else if(page==='signup'){
   add(`**Inscrições ${e.enrollment.open?'abertas':'fechadas'}** · ${e.enrollment.requests.filter(r=>r.status==='pending').length} pedidos em análise\n> Publique um único painel público. Cada pessoa escolhe a equipe e aguarda aprovação no canal privado.`);
   if(admin)controls(b(s,'publish','📨 Publicar inscrições',ButtonStyle.Primary),b(s,'togglesignup',e.enrollment.open?'🔒 Fechar inscrições':'🔓 Reabrir inscrições'),b(s,'requests','📋 Solicitações'));
@@ -100,7 +100,7 @@ export function buildFivePanel(s){
  }else if(page==='publications'){
   const stats=notificationStats(e);add(`**Avisos privados:** ${stats.sent} enviados · ${stats.pending} na fila · ${stats.blocked} DMs bloqueadas/indisponíveis${stats.uncertain?' · '+stats.uncertain+' envios incertos':''}${stats.limited?' · lote acima de 50 destinatários, não enviado por DM':''}`);
   add(`🔎 **Pistas e missões:** ${c.missionChannelId?`<#${c.missionChannelId}>`:'Escolha o canal em Canais'}\n📣 **Avisos gerais:** ${c.publicationChannelId?`<#${c.publicationChannelId}>`:'Escolha o canal em Canais'}\n> Publique pistas como missões e avisos com seu nome e avatar.`);
-  controls(b(s,'writenotice','📣 Escrever aviso',ButtonStyle.Primary),b(s,'missions','🔎 Criar pista / missão'),...(owner?[b(s,'channels','📍 Escolher canais')]:[]));back();
+  controls(b(s,'writenotice','📣 Escrever aviso',ButtonStyle.Primary),...(owner?[b(s,'channels','📍 Escolher canais')]:[]));back();
  }else if(page==='notice'){
   add(`Escolha o campo para editar. A prévia aparece em uma mensagem privada separada.\n-# Canal de publicação: <#${s.noticeChannelId}>`);
   box.addActionRowComponents(menu(s,'noticefield','Editar aviso',[opt('title','Editar título','Até 100 caracteres','receipt'),opt('body','Editar descrição','Até 1.500 caracteres','megafone'),opt('image','Editar imagem','Envie um anexo ou link no chat','friends')]));

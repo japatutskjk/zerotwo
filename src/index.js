@@ -66,7 +66,7 @@ client.once(Events.ClientReady, (readyClient) => {
   console.log(`Servidores: ${readyClient.guilds.cache.size}`);
   for(const guild of readyClient.guilds.cache.values())try{ensureGuildDefaults(guild.id);}catch(error){void reportCommandError(error,{guild,client:readyClient},{command:'config',action:'guild_defaults'});}
   startScheduler(readyClient);
-  startGames(readyClient);
+  void import('./modules/gincana/myrothOpeningQuiz.js').then(m=>m.importMyrothQuiz(readyClient)).catch(error=>reportCommandError(error,{client:readyClient},{command:'gincana',action:'quiz_abertura'}));
   startOutbox(readyClient);
   startFixedPanels(readyClient);startNotifications(readyClient);
   startScoreboards(readyClient);

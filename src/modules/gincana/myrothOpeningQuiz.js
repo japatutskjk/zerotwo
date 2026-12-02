@@ -1,0 +1,39 @@
+import {Routes} from 'discord.js';
+import {getEvent} from '../../services/gincanaService.js';
+import {changeEvents} from '../../services/gincanaStore.js';
+import {operation} from './operationContext.js';
+import {requestScoreboard} from './scoreboardService.js';
+
+const guildId='1488578511563395194',eventId='f63893e6-d4d4-4af3-ab3f-4143467bd8a2';
+const results={amarelo:30,verde:12,vermelho:12,azul:6,branco:3};
+export async function importMyrothQuiz(client){
+ const initial=getEvent(guildId);
+ if(initial?.id!==eventId||initial.myrothOpeningQuiz||!client.guilds.cache.has(guildId))return;
+ const members=[];
+ let after='0';
+ while(true){
+  const batch=await client.rest.get(Routes.guildMembers(guildId),{query:new URLSearchParams({after,limit:'1000'})});
+  members.push(...batch.filter(m=>!m.user.bot));
+  if(batch.length<1000)break;
+  after=batch.at(-1).user.id;
+ }
+ operation({actorId:client.user.id,type:'quiz-abertura',operationId:'myroth-quiz-dia-1',provisioning:true},()=>changeEvents(guildId,events=>{
+  const e=events.find(e=>e.id===eventId);
+  if(!e||e.myrothOpeningQuiz)return;
+  if(e.teams.length!==5||new Set(e.teams.map(t=>t.name.toLowerCase())).size!==5)throw Error('Confira as cinco equipes antes de importar o quiz.');
+  for(const team of e.teams){
+   const points=results[team.name.toLowerCase()];
+   if(points===undefined||!team.roleId)throw Error('Equipe ou cargo do quiz não reconhecido.');
+   const roster=members.filter(m=>m.roles.includes(team.roleId));
+   if(roster.length>team.maxMembers||roster.some(m=>e.teams.filter(t=>m.roles.includes(t.roleId)).length>1))throw Error('Cargos de equipe conflitantes.');
+   const leaders=roster.filter(m=>m.roles.includes('1576807282677907506')),vices=roster.filter(m=>m.roles.includes('1577132659568541698'));
+   if(leaders.length>1||vices.length>1||leaders.length&&leaders[0].user.id===vices[0]?.user.id)throw Error('Liderança ambígua na equipe '+team.name);
+   team.members=roster.map(m=>m.user.id);
+   team.leaderId=leaders[0]?.user.id??null;
+   team.viceId=vices[0]?.user.id??null;
+   team.bonus=(team.bonus||0)+points;
+  }
+  e.myrothOpeningQuiz={at:new Date().toISOString(),results};
+ }));
+ requestScoreboard(guildId,eventId);
+}
