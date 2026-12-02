@@ -31,15 +31,6 @@ export async function prepareDefaultSetup(guild,actorId,{onProgress=async()=>{}}
   if(missing)createFiveTeams(guild.id,e.id,available.slice(0,missing),ctx());
   await flushFive(guild);await validateFiveResources(guild,e.id);
   await onProgress('3/4 · Preparando os cinco dias e desafios de exemplo.');
-  for(const spec of FIVE_GAMES){await requireSetupOwner(guild,actorId);const before=getEvent(guild.id);if(before.id!==e.id||before.status!=='preparation')throw userError('A gincana mudou durante a preparação. Reabra o assistente.');const prior=before.days.find(d=>d.number===spec.day)?.gameId,id=prepareFiveGame(guild.id,e.id,spec.key,ctx()),m=getEvent(guild.id).missions.find(m=>m.id===id);
-   // Existing authored content is preserved; complete only missing example questions.
-   if(m.status==='draft'&&(!prior||(questions[spec.kind]?.length&&!m.game.questions.length)||(m.defaultExample&&m.game.questions.length<(questions[spec.kind]?.length||0)))){
-    operation({actorId,type:'default-game'},()=>changeEvents(guild.id,es=>{es.find(v=>v.id===e.id).missions.find(v=>v.id===id).defaultExample=true;}));
-    if(!prior||!m.game.questions.length)configureGame(guild.id,e.id,id,{seconds:spec.kind==='bingo'?900:300,placements:[30,20,10,5,0],rules:'Desafio de teste. Clique em Participar no painel publicado. A apresentação abre o jogo quando todos estiverem prontos.'},ctx());
-    for(const q of (questions[spec.kind]||[]).slice(m.game.questions.length))addGameQuestion(guild.id,e.id,id,q,ctx());
-   }
-  }
-  for(const m of getEvent(guild.id).missions.filter(m=>FIVE_GAMES.some(spec=>getEvent(guild.id).days.find(d=>d.number===spec.day)?.gameId===m.id)))checkGameContent(m);
   await onProgress('4/4 · Conferindo recursos e salvando a conclusão.');
   c=readGincanaConfig(guild.id);for(const d of setupResources)await validateSetupChannel(guild,d.key,configuredResource(c,d.key));await validateFiveResources(guild,e.id);await requireSetupOwner(guild,actorId);
   operation({actorId,type:'default-setup-complete'},()=>changeEvents(guild.id,list=>{const target=list.find(v=>v.id===e.id);if(!target||target.status!=='preparation')throw userError('A gincana mudou. Execute novamente para validar.');target.testSetup={enabled:true,preparedBy:actorId};}));
@@ -51,6 +42,6 @@ export async function runDefaultSetup(message){
  await requireSetupOwner(message.guild,message.author.id);
  const progress=await message.reply({content:'Preparando o padrão de teste neste servidor…',allowedMentions:{parse:[],repliedUser:false}});
  try{await prepareDefaultSetup(message.guild,message.author.id,{onProgress:content=>progress.edit({content,allowedMentions:{parse:[]}})});}catch(error){await progress.edit({content:'A preparação não foi concluída. Os passos já salvos foram preservados; corrija a pendência informada e execute o comando novamente.',allowedMentions:{parse:[]}});throw error;}
- const box=container('# ⚙️ Configuração de teste concluída');box.addTextDisplayComponents(text('> Cinco equipes, cargos, canais e cinco jogos preparados. Os avisos automáticos estão ativos.\n\n**Agora:**\n1. `zero.gincana inscricao publicar` — receber inscrições.\n2. `zero.gincana` → Equipes — adicionar pessoas e definir líderes.\n3. `zero.gincana` → Dias — publicar cada mini-jogo.\n4. Após as inscrições, iniciar a gincana e abrir o jogo.\n\n-# Modo de teste: os apresentadores configurados podem conduzir os cinco dias; não exige cinco pessoas distintas. Participantes e líderes continuam sendo escolhidos por você. Os desafios usam conteúdo de exemplo, editável antes da abertura.'));
+ const box=container('# ⚙️ Configuração de teste concluída');box.addTextDisplayComponents(text('> Cinco equipes, cargos, canais preparados. Os avisos automáticos estão ativos.\n\n**Agora:**\n1. `zero.gincana inscricao publicar` — receber inscrições.\n2. `zero.gincana` → Equipes — adicionar pessoas e definir líderes.\n3. `zero.gincana` → Avisos — publicar um anúncio.\n4. Após as inscrições, iniciar a gincana e acompanhar o ranking.\n\n-# Modo de teste: os apresentadores configurados podem conduzir os cinco dias; não exige cinco pessoas distintas. Participantes e líderes continuam sendo escolhidos por você.'));
  await progress.edit({content:null,...payload(box),flags:MessageFlags.IsComponentsV2});
 }

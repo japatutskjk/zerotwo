@@ -1,3 +1,4 @@
+import {MessageFlags} from 'discord.js';
 import {handleGuildReset} from '../../modules/gincana/guildReset.js';
 import {handleNotificationInteraction,handleNotificationConsent} from '../../modules/gincana/notificationPanels.js';
 import {handleGamePublicInteraction} from '../../modules/gincana/gamePublicPanels.js';
@@ -17,6 +18,6 @@ import {handleScoreboardInteraction} from '../../modules/gincana/scoreboardInter
 ﻿export { buildScreen as buildPanel, buildScreen as buildRanking } from '../../modules/gincana/ui.js';
 import { handleInteraction } from '../../modules/gincana/interactionRouter.js';
 import { handleLeadershipInteraction } from '../../modules/gincana/leadershipPanels.js';
-export const handleGincanaInteraction=async i=>await handleGuildReset(i)||await handleNotificationConsent(i)||await handlePreviewInteraction(i)||await handleNotificationInteraction(i)||await handleFixedHubInteraction(i)||await handleGamePublicInteraction(i)||await handleFiveInteraction(i)||await handleAnnouncementResponse(i)||await handleDiagnosticInteraction(i)||await handleRecognitionInteraction(i)||await handleGameInteraction(i)||await handleLiveInteraction(i)||await handleSchedulerInteraction(i)||await handleMissionInteraction(i)||await handleEditionInteraction(i)||await handleRegistrationInteraction(i)||await handleScoreboardInteraction(i)||await handleLeadershipInteraction(i)||await handleInteraction(i);
+export const handleGincanaInteraction=async i=>/^(gp1|mj1|mp1|gm1):/.test(i.customId||'')||/^f5:[^:]+:(game|clues|missions):/.test(i.customId||'')?(await i.reply({content:'Este recurso foi encerrado. Use zero.gincana para abrir o painel atual.',flags:MessageFlags.Ephemeral}),true):await handleGuildReset(i)||await handleNotificationConsent(i)||await handlePreviewInteraction(i)||await handleNotificationInteraction(i)||await handleFixedHubInteraction(i)||await handleFiveInteraction(i)||await handleAnnouncementResponse(i)||await handleDiagnosticInteraction(i)||await handleRecognitionInteraction(i)||await handleLiveInteraction(i)||await handleSchedulerInteraction(i)||await handleEditionInteraction(i)||await handleRegistrationInteraction(i)||await handleScoreboardInteraction(i)||await handleLeadershipInteraction(i)||await handleInteraction(i);
 import { executeCommand } from '../../modules/gincana/commands.js';
 export default { name: 'gincana', execute: executeCommand };

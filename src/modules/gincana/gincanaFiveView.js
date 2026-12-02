@@ -39,8 +39,8 @@ export function buildFivePanel(s){
  if(s.notice)add(`> ${s.notice}`);
  if(!c.enabled){add('A gincana está desativada. O dono pode ativá-la aqui e começar a preparação.');if(owner)controls(b(s,'enable','✅ Ativar gincana',ButtonStyle.Success));return finish();}
  if(page==='channels'){
-  add('Escolha os canais públicos e salve. Inscrições, pistas e avisos têm destinos separados.');
-  for(const [key,label]of [['registration','📝 Inscrições públicas'],['mission','🔎 Pistas e missões'],['publication','📣 Avisos gerais']]){
+  add('Escolha os canais públicos e salve. Inscrições e avisos têm destinos separados.');
+  for(const [key,label]of [['registration','📝 Inscrições públicas'],['publication','📣 Avisos gerais']]){
    const id=s.channelDraft?.[key]??(key==='registration'?c.registration.channelId:c[key+'ChannelId']);add(`**${label}:** ${id?`<#${id}>`:'Escolha abaixo'}`);
    box.addActionRowComponents(row(new ChannelSelectMenuBuilder().setCustomId(customId(s,'channel',key)).setPlaceholder(label).setChannelTypes(ChannelType.GuildText,ChannelType.GuildAnnouncement).setMaxValues(1)));
   }
@@ -61,7 +61,8 @@ export function buildFivePanel(s){
   add(`**${safe(e.name)}** · ${statuses[e.status]}\n> ${admin?'Prepare as equipes, publique as inscrições e apresente os desafios.':'Escolha sua equipe e participe de cinco dias de desafios.'}`);
   add(`${emoji('friends')} **Equipes:** ${e.teams.length}/5 · **Líderes:** ${e.teams.filter(t=>t.leaderId).length}/5\n${emoji('user')} **Sua equipe:** ${mine?safe(mine.name):'Ainda não escolhida'}\n${emoji('receipt')} **Inscrições:** ${e.enrollment.open?'Abertas':'Fechadas'}`);
   separator(box);
-  if(admin){controls(b(s,'teams','👥 Equipes',ButtonStyle.Primary),b(s,'signup','📝 Inscrições'),b(s,'ranking','🏆 Ranking'));controls(b(s,'publications','📣 Avisos'),b(s,'settings','⚙️ Preparação'));}
+  if(['leader','vice'].includes(profile.role)&&mine)controls(b(s,'requests','Avaliar solicitações',ButtonStyle.Secondary,mine.id));
+  if(admin){controls(b(s,'teams','👥 Equipes',ButtonStyle.Primary),b(s,'signup','📝 Inscrições'),b(s,'ranking','🏆 Ranking'));controls(b(s,'publications','📣 Avisos'),b(s,'days','📅 Etapas'),...(owner?[b(s,'settings','⚙️ Preparação')]:[]));}
   else{controls(b(s,mine?'team':'teams',mine?'👥 Minha equipe':'👥 Escolher equipe',ButtonStyle.Primary,mine?.id||''),b(s,'mine','📝 Minha inscrição'));controls(b(s,'ranking','🏆 Ranking'));}
  }else if(page==='teams'){
   add('Cinco equipes, cinco líderes e uma disputa em conjunto. Escolha uma equipe para ver os detalhes.');
@@ -94,12 +95,11 @@ export function buildFivePanel(s){
   if(pending.length)box.addActionRowComponents(menu(s,'requestselect','Selecionar pedido para avaliar',pending.slice(s.requestOffset||0,(s.requestOffset||0)+20).map((r,i)=>opt(r.id,`Pedido ${(s.requestOffset||0)+i+1} · ${e.teams.find(t=>t.id===r.teamId)?.name}`,r.kind==='leader'?'Candidatura a líder':'Entrada na equipe','receipt'))));else add('Nenhum pedido pendente para você.');
   if(pending.length>20)controls(b(s,'requestprev','◀️ Anterior').setDisabled(!(s.requestOffset>0)),b(s,'requestnext','Próximos ▶️').setDisabled((s.requestOffset||0)+20>=pending.length));back();
  }else if(page==='days'){
-  add('Cada dia tem um desafio e um apresentador. Escolha um jogo para conhecer as regras e abrir seus controles.');
-  box.addActionRowComponents(menu(s,'game','Escolher o dia e mini-jogo',FIVE_GAMES.map(g=>opt(g.key,`Dia ${g.day} · ${g.name}`,c.presenterIds?.[g.day-1]?'Apresentador escolhido · abrir jogo':'Conhecer o desafio',g.emoji))));
+  add('Acompanhe a situação da gincana.');
   if(admin)controls(b(s,'lifecycle',e.status==='preparation'?'▶️ Iniciar gincana':e.status==='running'?'⏸️ Pausar gincana':e.status==='paused'?'▶️ Retomar gincana':'🏆 Gincana encerrada').setDisabled(['finished','archived'].includes(e.status)),...(['running','paused'].includes(e.status)?[b(s,'finish','🏁 Encerrar gincana')]:[]));back();
  }else if(page==='publications'){
   const stats=notificationStats(e);add(`**Avisos privados:** ${stats.sent} enviados · ${stats.pending} na fila · ${stats.blocked} DMs bloqueadas/indisponíveis${stats.uncertain?' · '+stats.uncertain+' envios incertos':''}${stats.limited?' · lote acima de 50 destinatários, não enviado por DM':''}`);
-  add(`🔎 **Pistas e missões:** ${c.missionChannelId?`<#${c.missionChannelId}>`:'Escolha o canal em Canais'}\n📣 **Avisos gerais:** ${c.publicationChannelId?`<#${c.publicationChannelId}>`:'Escolha o canal em Canais'}\n> Publique pistas como missões e avisos com seu nome e avatar.`);
+  add(c.publicationChannelId?'Avisos publicados em <#'+c.publicationChannelId+'>.':'Configure o canal de avisos.');
   controls(b(s,'writenotice','📣 Escrever aviso',ButtonStyle.Primary),...(owner?[b(s,'channels','📍 Escolher canais')]:[]));back();
  }else if(page==='notice'){
   add(`Escolha o campo para editar. A prévia aparece em uma mensagem privada separada.\n-# Canal de publicação: <#${s.noticeChannelId}>`);

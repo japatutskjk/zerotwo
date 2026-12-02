@@ -11,8 +11,6 @@ export const setupResources=[
  {key:'commands',name:'💬・comandos',type:ChannelType.GuildText,chat:true},
  {key:'registration',name:'🔔・inscrições',type:ChannelType.GuildText},
  {key:'panel',name:'🏆・painel',type:ChannelType.GuildText},
- {key:'games',name:'🎮・mini-jogos',type:ChannelType.GuildText},
- {key:'missions',name:'🔎・pistas',type:ChannelType.GuildText},
  {key:'ranking',name:'🏆・ranking',type:ChannelType.GuildText},
  {key:'announcements',name:'📣・anúncios',type:ChannelType.GuildText},
  {key:'hall',name:'🏅・hall-da-fama',type:ChannelType.GuildText},

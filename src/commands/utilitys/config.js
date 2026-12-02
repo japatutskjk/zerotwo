@@ -86,7 +86,7 @@ export function buildConfigPanel(session) {
     box.addActionRowComponents(nav(session));
   } else {
     box.addTextDisplayComponents(text(`**Gincana ${c.enabled?'ativa':'desativada'}**\nEscolha o assunto que deseja configurar. Revise e salve as alterações ao terminar.`));
-    const sections=[['admins','Administradores'],['channels','Canais de comandos'],['publications','Avisos e logs'],['fixedpanels','Painéis fixos'],['teamresources','Recursos das equipes'],['leadership','Líder e vice'],['recognition','Hall da fama e privacidade'],['rankinglive','Ranking'],['registration','Inscrições'],['missions','Pistas e missões'],['automation','Agendamentos']];
+    const sections=[['admins','Administradores'],['channels','Canais de comandos'],['publications','Avisos e logs'],['fixedpanels','Painéis fixos'],['teamresources','Recursos das equipes'],['leadership','Líder e vice'],['recognition','Hall da fama e privacidade'],['rankinglive','Ranking'],['registration','Inscrições'],['automation','Agendamentos']];
     box.addActionRowComponents(row(new StringSelectMenuBuilder().setCustomId(customId(session,'section')).setPlaceholder('O que você quer configurar?').addOptions(sections.map(([value,label])=>({value,label,description:'Abrir as opções de '+label.toLowerCase()})))));
     box.addActionRowComponents(row(button(session,'admins','Administradores'),button(session,'automatic','Assistente automático'),button(session,c.enabled?'disable':'enable',c.enabled?'Desativar gincana':'Ativar gincana',c.enabled?ButtonStyle.Danger:ButtonStyle.Success)));
 
