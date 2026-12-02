@@ -2,7 +2,8 @@ const panel='Painel',chat='Comando por chat',both='Comando/Painel';
 // Os atalhos antigos permanecem executáveis; a navegação nova não cria outro evento.
 export const GINCANA_COMMANDS=Object.freeze([
  ['participar','zero.gincana stats | estatisticas | /gincana status',both,'Veja os pontos, os dias concluídos e os vencedores.'],
- ['equipes','zero.gincana recrutar',chat,'O líder convida uma pessoa para a equipe. O convite dura um minuto.'],
+ ['equipes','zero.gincana adicionar <membro> <@cargoDaEquipe>',chat,'Adiciona um participante e concede o cargo. Líderes gerenciam sua equipe e a administração gerencia todas.'],
+ ['equipes','zero.gincana recrutar [@cargoDaEquipe]',chat,'O líder convida uma pessoa para a equipe. O convite dura um minuto.'],
  ['equipes','zero.gincana vice',chat,'O líder menciona um integrante para designar o vice.'],
  ['administracao','/evento abrir | fechar',both,'Administradores do Discord abrem e fecham os canais do dia.','staff'],
  ['participar','zero.gincana',both,'Abre seu painel de administrador, apresentador, líder, vice ou participante.'],

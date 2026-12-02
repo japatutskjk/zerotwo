@@ -70,6 +70,7 @@ client.once(Events.ClientReady, (readyClient) => {
   startOutbox(readyClient);
   startFixedPanels(readyClient);startNotifications(readyClient);
   startScoreboards(readyClient);
+  void import('./modules/gincana/roster.js').then(m=>m.startRosterSync(readyClient));
 });
 
 client.on(Events.GuildCreate,guild=>{try{ensureGuildDefaults(guild.id);}catch(error){void reportCommandError(error,{guild,client},{command:'config',action:'guild_defaults'});}});

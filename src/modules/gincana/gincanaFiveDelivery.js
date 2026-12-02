@@ -51,14 +51,14 @@ export async function ensureFiveReviewChannel(g,eid,tid){
  })();active.set(key,work);try{return await work;}finally{active.delete(key);}
 }
 export function fiveSignupPayload(e,gid){
- const open=e.status==='preparation'&&e.enrollment.open,leaders=e.teams.filter(t=>t.leaderId).length,box=container(`# ${emoji('friends')} Inscrições • ${e.name}`);
+ const open=['preparation','running'].includes(e.status)&&e.enrollment.open,leaders=e.teams.filter(t=>t.leaderId).length,box=container(`# ${emoji('friends')} Inscrições • ${e.name}`);
  box.addTextDisplayComponents(text(`> Escolha a equipe em que deseja participar. A liderança ou administração vai analisar sua solicitação.\n\n**Equipes:** ${e.teams.length}/5 · **Líderes escolhidos:** ${leaders}/5\n**Inscrições:** ${open?'Abertas':'Fechadas'}`));separator(box);
  box.addActionRowComponents(row(new StringSelectMenuBuilder().setCustomId(`s5p:${e.id}:team:${e.enrollment.generation}`).setPlaceholder('Escolha sua equipe').setDisabled(!open).addOptions(e.teams.map(t=>({label:`Equipe ${t.name}`,value:t.id,description:`${t.members.length} integrante(s) · ${t.leaderId?'líder definido':'vaga de líder disponível'}`,emoji:emojis.friends})))));
  box.addActionRowComponents(row(new ButtonBuilder().setCustomId(`s5p:${e.id}:leader:${e.enrollment.generation}`).setLabel('Quero ser líder').setEmoji(emojis.adminpink).setStyle(ButtonStyle.Secondary).setDisabled(!open||leaders>=5),new ButtonBuilder().setCustomId(`s5p:${e.id}:mine:${e.enrollment.generation}`).setLabel('Minha inscrição').setEmoji(emojis.user).setStyle(ButtonStyle.Secondary),new ButtonBuilder().setCustomId(`s5p:${e.id}:home:${e.enrollment.generation}`).setLabel('Explorar a gincana').setEmoji(emojis.trofeurosa).setStyle(ButtonStyle.Primary)));
  box.addTextDisplayComponents(text('-# Uma equipe por pessoa. São somente cinco vagas de liderança; administradores avaliam esses pedidos.'));return {...payload(box),flags:MessageFlags.IsComponentsV2};
 }
 export function fiveRequestPayload(e,t,r){
- const pending=r.status==='pending'&&e.status==='preparation'&&e.enrollment.open,status={pending:'Aguardando avaliação',accepted:'Aceito',rejected:'Recusado',closed:r.reason||'Vaga encerrada',cancelled:'Cancelado pela pessoa'}[r.status],box=container(`# ${emoji('receipt')} Solicitação • Equipe ${t.name}`);
+ const pending=r.status==='pending'&&['preparation','running'].includes(e.status)&&e.enrollment.open,status={pending:'Aguardando avaliação',accepted:'Aceito',rejected:'Recusado',closed:r.reason||'Vaga encerrada',cancelled:'Cancelado pela pessoa'}[r.status],box=container(`# ${emoji('receipt')} Solicitação • Equipe ${t.name}`);
  box.addTextDisplayComponents(text(`**Pessoa:** <@${r.userId}>\n**Pedido:** ${r.kind==='leader'?'Quero ser líder':'Entrada na equipe'}\n**Situação:** ${status}\n> ${r.kind==='leader'?'Somente administradores podem escolher um líder.':'Líder, vice ou administradores podem avaliar este pedido.'}`));separator(box);
  box.addActionRowComponents(row(new ButtonBuilder().setCustomId(`r5p:${e.id}:${r.id}:accept`).setLabel('Aceitar').setEmoji(emojis.confirmacao).setStyle(ButtonStyle.Success).setDisabled(!pending),new ButtonBuilder().setCustomId(`r5p:${e.id}:${r.id}:reject`).setLabel('Recusar').setEmoji(emojis.x2).setStyle(ButtonStyle.Secondary).setDisabled(!pending)));
  return {...payload(box),flags:MessageFlags.IsComponentsV2};

@@ -1,3 +1,4 @@
+import {recruitmentTeam,joinWithRole} from './roster.js';
 import {ActionRowBuilder,ButtonBuilder,ButtonStyle,ChannelType,ContainerBuilder,MessageFlags,ModalBuilder,PermissionFlagsBits as P,TextInputBuilder,TextInputStyle} from 'discord.js';
 import {getEvent,ownTeam,validateMember} from '../../services/gincanaService.js';
 import {readGincanaConfig} from '../../services/guildConfig.js';
@@ -16,10 +17,16 @@ const current=(gid,id)=>{const e=getEvent(gid);if(!e||id&&e.id!==id||!readGincan
 const mutable=e=>{if(e.emergency?.active||['finished','archived'].includes(e.status))throw userError('Esta gincana está em manutenção ou encerrada.');};
 const leader=(e,uid)=>{mutable(e);const t=ownTeam(e,uid);if(t?.leaderId!==uid)throw userError('Somente o líder da equipe pode usar este comando.');return t;};
 const room=(gid,t)=>{if(t.members.length>=(t.maxMembers??readGincanaConfig(gid).maxMembersPerTeam))throw userError('Sua equipe está cheia.');};
-export async function teamPrompt(m,action){
+export async function teamPrompt(m,action,role){
  const gid=m.guildId,uid=m.author.id,e=current(gid),key=[gid,m.channelId,uid].join(':');
- await requireAccess(m.guild,uid,m.channel);
- const t=leader(e,uid);if(action==='recrutar')room(gid,t);
+ const access=await requireAccess(m.guild,uid,m.channel);
+ if(action==='recrutar'&&!role&&(access.admin||m.member?.permissions?.has(P.Administrator))&&!ownTeam(e,uid)){
+  await m.reply('Mencione o cargo da equipe para a qual você quer recrutar.');
+  const answer=(await m.channel.awaitMessages({filter:r=>r.author.id===uid&&!r.content.startsWith('zero.'),max:1,time:60000})).first();
+  if(!answer||answer.content.trim().toLowerCase()==='cancelar')return m.reply('Recrutamento encerrado.');
+  role=answer.content.trim();
+ }
+ const t=action==='recrutar'?await recruitmentTeam(m,e,role):leader(e,uid);if(action==='recrutar')room(gid,t);
  if(prompts.has(key))throw userError('Responda primeiro à solicitação anterior.');
  prompts.add(key);
  try{
@@ -27,7 +34,7 @@ export async function teamPrompt(m,action){
   const reply=(await m.channel.awaitMessages({filter:r=>r.author.id===uid&&!r.content.startsWith('zero.'),max:1,time:60000})).first();
   if(!reply||reply.content.trim().toLowerCase()==='cancelar')return m.reply('Operação encerrada.');
   const id=await validateMember(m.guild,reply.content.trim());
-  const fresh=current(gid,e.id),team=leader(fresh,uid);if(team.id!==t.id)throw userError('Sua equipe mudou.');
+  const fresh=current(gid,e.id),team=action==='recrutar'?await recruitmentTeam(m,fresh,role):leader(fresh,uid);if(team.id!==t.id)throw userError('Sua equipe mudou.');
   if(action==='vice'){assignLeadership(gid,e.id,t.id,'vice',id,{actorId:uid,leaderNomination:true,operationId:'vice:'+m.id});return m.reply({content:'Vice da equipe '+t.name+' atualizado para <@'+id+'>.',allowedMentions:{parse:[]}});}
   room(gid,team);if(ownTeam(fresh,id))throw userError('Essa pessoa já pertence a uma equipe.');
   const box=new ContainerBuilder().addTextDisplayComponents(x=>x.setContent('**Convite para a equipe '+t.name+'**\n<@'+id+'>, você tem um minuto para decidir.'));
@@ -40,7 +47,7 @@ export async function teamPrompt(m,action){
     if(i.user.id!==id||decided){await i.reply({content:'Somente a pessoa convidada pode responder a este convite.',flags:MessageFlags.Ephemeral}).catch(()=>{});return;}
     decided=true;collector.stop('decided');await i.deferUpdate();
     let result='Convite recusado.';
-    if(i.customId==='recruit:yes'){await validateMember(m.guild,id);const active=current(gid,e.id),latest=leader(active,uid);if(latest.id!==t.id||ownTeam(active,id))throw userError('A equipe ou o vínculo da pessoa mudou.');room(gid,latest);updateMember(gid,e.id,t.id,'add',id);result='<@'+id+'> entrou na equipe **'+t.name+'**.';}
+    if(i.customId==='recruit:yes'){await validateMember(m.guild,id);const active=current(gid,e.id),latest=await recruitmentTeam(m,active,role);if(latest.id!==t.id||ownTeam(active,id))throw userError('A equipe ou o vínculo da pessoa mudou.');room(gid,latest);await joinWithRole(m.guild,e.id,t.id,id,()=>updateMember(gid,e.id,t.id,'add',id));result='<@'+id+'> entrou na equipe **'+t.name+'**.';}
     await post.edit({components:[new ContainerBuilder().addTextDisplayComponents(x=>x.setContent(result))],allowedMentions:{parse:[]}});
    }catch(err){await post.edit({components:[new ContainerBuilder().addTextDisplayComponents(x=>x.setContent(err.publicMessage||'Não foi possível concluir o convite.'))]}).catch(()=>{});}
   });collector.on('end',(_,reason)=>{if(reason==='time')void post.edit({components:[new ContainerBuilder().addTextDisplayComponents(x=>x.setContent('Convite expirado.'))]}).catch(()=>{});});

@@ -45,17 +45,17 @@ export function createFiveTeams(gid,eid,names,ctx,limit){
  });
 }
 export function publishFiveSignup(gid,eid,ctx,{renew=false}={}){staff(ctx);return fiveWrite(gid,eid,{...ctx,type:'gincana-enrollment-publish'},(e,c)=>{
- if(e.status!=='preparation')throw userError('As inscrições são preparadas antes de iniciar a gincana.');
+ if(!['preparation','running'].includes(e.status))throw userError('As inscrições são preparadas antes de iniciar a gincana.');
  if(e.teams.length!==5)throw userError('Crie as cinco equipes primeiro. Use `zero.gincana` → Equipes, ou `zero.gincana equipe criar <nome>`.');
  if(e.teams.some(t=>t.provisionStatus!=='ready'||!t.roleId||!t.textChannelId||!t.reviewChannelId))throw userError('Ainda faltam cargos/canais das equipes. Confira a preparação em `zero.gincana` → Equipes.');
  if(!c.registration.channelId)throw userError('Escolha o canal público de inscrições em `zero.gincana canais` → Inscrições → Salvar.');
  const prior=e.outbox.find(t=>t.type==='five_signup'&&t.generation===e.enrollment.generation);if(renew||(prior?.channelId&&prior.channelId!==c.registration.channelId))e.enrollment.generation=randomUUID();
  e.enrollment.open=true;e.enrollment.publicationEnabled=true;enqueueFiveSignup(e,gid);return e.enrollment.generation;
 });}
-export function setFiveEnrollment(gid,eid,open,ctx){staff(ctx);return fiveWrite(gid,eid,{...ctx,type:'gincana-enrollment-state'},e=>{if(e.status!=='preparation')throw userError('As equipes ficam fechadas depois do início da gincana.');if(open&&!e.enrollment.publicationEnabled)throw userError('Publique primeiro com `zero.gincana inscricao publicar`.');e.enrollment.open=open;enqueueFiveSignup(e,gid);});}
+export function setFiveEnrollment(gid,eid,open,ctx){staff(ctx);return fiveWrite(gid,eid,{...ctx,type:'gincana-enrollment-state'},e=>{if(!['preparation','running'].includes(e.status))throw userError('As inscrições podem ser alteradas durante a preparação ou a gincana em andamento.');if(open&&!e.enrollment.publicationEnabled)throw userError('Publique primeiro com `zero.gincana inscricao publicar`.');e.enrollment.open=open;enqueueFiveSignup(e,gid);});}
 export function requestFiveTeam(gid,eid,teamId,userId,kind,ctx){return fiveWrite(gid,eid,{...ctx,type:'gincana-team-request'},(e,c)=>{
  if(!['member','leader'].includes(kind)||ctx.actorId!==userId)throw userError('Solicitação inválida.');
- if(!e.enrollment.open||e.status!=='preparation')throw userError('As inscrições da gincana estão fechadas.');
+ if(!e.enrollment.open||!['preparation','running'].includes(e.status))throw userError('As inscrições da gincana estão fechadas.');
  const team=e.teams.find(t=>t.id===teamId),mine=e.teams.find(t=>t.members.includes(userId));if(!team)throw userError('Selecione uma das cinco equipes.');
  if(mine&&(mine.id!==teamId||kind==='member'))throw userError('Você já faz parte de uma equipe. Consulte seu painel em `zero.gincana`.');
  if(kind==='leader'&&team.leaderId)throw userError('Essa equipe já tem líder. Você pode solicitar entrada como integrante.');
@@ -67,7 +67,7 @@ export function decideFiveRequest(gid,eid,id,accept,ctx){return fiveWrite(gid,ei
  const r=e.enrollment.requests.find(r=>r.id===id),team=r&&e.teams.find(t=>t.id===r.teamId);if(!r||!team)throw userError('Solicitação indisponível.');
  const leader=effectivePreview(gid,ctx.actorId)?['leader','vice'].includes(previewTeamRole(team,ctx.actorId)):[team.leaderId,team.viceId].includes(ctx.actorId);if(!ctx.admin&&(!leader||r.kind==='leader'))throw userError(r.kind==='leader'?'Somente administradores escolhem os cinco líderes.':'Somente o líder, vice ou um administrador desta gincana pode avaliar a solicitação.');
  if(r.status!=='pending')return {status:r.status,teamId:team.id};
- if(!e.enrollment.open||e.status!=='preparation')throw userError('As inscrições estão fechadas. Um administrador precisa reabri-las antes de aceitar ou recusar pedidos.');
+ if(!e.enrollment.open||!['preparation','running'].includes(e.status))throw userError('As inscrições estão fechadas. Um administrador precisa reabri-las antes de aceitar ou recusar pedidos.');
  if(accept){const existing=e.teams.find(t=>t.members.includes(r.userId));if(existing&&existing.id!==team.id)throw userError('A pessoa já entrou em outra equipe.');if(!team.members.includes(r.userId)&&team.members.length>=(team.maxMembers??c.maxMembersPerTeam))throw userError('A equipe está lotada.');if(r.kind==='leader'&&team.leaderId&&team.leaderId!==r.userId)throw userError('A vaga de líder já foi preenchida.');if(!team.members.includes(r.userId))team.members.push(r.userId);if(r.kind==='leader'){if(team.viceId===r.userId)team.viceId=null;team.leaderId=r.userId;for(const other of e.enrollment.requests)if(other.id!==r.id&&other.kind==='leader'&&other.teamId===team.id&&other.status==='pending'){other.status='closed';other.reason='Vaga de líder preenchida.';}}}
  r.status=accept?'accepted':'rejected';r.decidedBy=ctx.actorId;r.decidedAt=new Date().toISOString();return {status:r.status,teamId:team.id,userId:r.userId};
 });}

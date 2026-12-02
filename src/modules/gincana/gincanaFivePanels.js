@@ -1,3 +1,4 @@
+import {addByRole,joinWithRole} from './roster.js';
 import {teamPrompt,statusText,stageControls,stageInteraction} from './stages.js';
 import {noticeText} from './noticeText.js';
 import {withPublicationMedia} from './publicationMedia.js';
@@ -100,7 +101,10 @@ async function previewNotice(i,s){
 async function decide(i,s,id,accept,ctx){
  const e=event(s),r=e?.enrollment.requests.find(r=>r.id===id);if(!r)throw userError('Solicitação indisponível.');
  if(accept){const member=await i.guild.members.fetch({user:r.userId,force:true});if(!member||member.user.bot)throw userError('A pessoa precisa continuar neste servidor para entrar na equipe.');}
- const a=await access(i,s);ctx={...ctx,admin:a.admin};const result=decideFiveRequest(i.guildId,e.id,id,accept,ctx);s.requestId=null;s.notice=result.status==='accepted'?'Pessoa aceita na equipe. Cargo e acesso ao chat foram enfileirados para sincronização.':'Solicitação recusada.';return result;
+ const a=await access(i,s);ctx={...ctx,admin:a.admin};const team=e.teams.find(t=>t.id===r.teamId);
+ if(accept&&r.status==='pending'&&!a.admin&&(!team||r.kind==='leader'||![team.leaderId,team.viceId].includes(ctx.actorId)))throw userError('Você não pode aprovar este pedido.');
+ const commit=()=>decideFiveRequest(i.guildId,e.id,id,accept,ctx);
+ const result=accept&&r.status==='pending'?await joinWithRole(i.guild,e.id,r.teamId,r.userId,commit,{existing:true}):commit();s.requestId=null;s.notice=result.status==='accepted'?'Pessoa aceita na equipe. Cargo e acesso ao chat foram enfileirados para sincronização.':'Solicitação recusada.';return result;
 }
 async function publicInteraction(i){
  const [prefix,eid,target,action]=i.customId.split(':');if(!i.deferred&&!i.replied)await i.deferReply({flags:MessageFlags.Ephemeral});
@@ -244,7 +248,8 @@ export async function handleFiveInteraction(i){
 
 export async function handleFiveCommand(message,args=[]){
  const [raw,...rest]=args,action=raw?.toLowerCase();
- if(action==='recrutar'||action==='vice'&&!rest.length){await teamPrompt(message,action);return true;}
+ if(action==='adicionar'){await addByRole(message,rest);return true;}
+ if(action==='recrutar'||action==='vice'&&!rest.length){await teamPrompt(message,action,rest[0]);return true;}
  if(['status','stats','estatisticas'].includes(action)&&!rest.length){await access(message);const e=event(message);if(!e)throw userError('Abra uma gincana primeiro.');const controls=stageControls(e,message.member?.permissions?.has(P.Administrator),message.guildId);await message.reply({content:statusText(message.guildId,e),components:controls?[controls]:[],allowedMentions:{parse:[]}});return true;}
  if(action==='premiar'){const {awardDay}=await import('./dayAward.js');await awardDay(message,rest);return true;}
  if(['missao','missoes','entregas','minijogo','quiz','caca','anagrama','memoria','bingo'].includes(action))throw userError('Esse recurso foi encerrado. Consulte zero.gincana ajuda.');
