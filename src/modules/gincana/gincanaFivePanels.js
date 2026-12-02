@@ -1,3 +1,4 @@
+import {teamPrompt,statusText,stageControls,stageInteraction} from './stages.js';
 import {noticeText} from './noticeText.js';
 import {withPublicationMedia} from './publicationMedia.js';
 import {emoji} from '../../services/emojis.js';
@@ -47,14 +48,14 @@ async function access(i,s){
  if(!c.enabled&&!isOwner(i.guild,uid))throw userError('A gincana está desativada. O dono pode ativá-la em `zero.config gincana`.');
  if(event(i)?.emergency?.active&&!admin)throw userError('A gincana está em manutenção. Aguarde a administração.');
  if(s?.eventId&&event(i)?.id!==s.eventId)throw userError('A gincana mudou. Abra seu painel novamente com `zero.gincana`.');
- const profile=gincanaProfile(i.guild,uid,event(i),{admin});if(s){s.admin=admin;s.profile=profile;}return {admin,config:c,profile};
+ const profile=gincanaProfile(i.guild,uid,event(i),{admin});if(s){s.admin=admin;s.discordAdmin=member.permissions?.has(P.Administrator);s.profile=profile;}return {admin,config:c,profile,discordAdmin:member.permissions?.has(P.Administrator)};
 }
 function session(i,extra={}){return newSession('f5',source(i),{guild:i.guild,eventId:event(i)?.id,admin:false,private:false,fivePage:'home',...extra});}
 export async function openFiveEntry(message,extra={},checkedAccess){
  const a=checkedAccess??await access(message);if(['channels','presenters','settings'].includes(extra.fivePage))ownerOnly(message);
- const s=session(message,{...extra,admin:a.admin,profile:a.profile});s.message=await message.channel.send({...buildFivePanel(s),flags:MessageFlags.IsComponentsV2});return s;
+ const s=session(message,{...extra,admin:a.admin,discordAdmin:a.discordAdmin,profile:a.profile});s.message=await message.channel.send({...buildFivePanel(s),flags:MessageFlags.IsComponentsV2});return s;
 }
-async function privatePanel(i,extra={},checkedAccess){const a=checkedAccess??await access(i),s=session(i,{...extra,admin:a.admin,profile:a.profile,private:true});s.render=body=>i.editReply(body);if(s.eventId&&await requireNotificationConsent(i,s.eventId,{fivePage:s.fivePage,teamId:s.teamId})){s.consentRequired=true;return s;}if(['channels','presenters'].includes(s.fivePage)){ownerOnly(i);s.configExpected=JSON.stringify(readGincanaConfig(i.guildId));}s.message=await i.editReply({...buildFivePanel(s),flags:MessageFlags.IsComponentsV2})??await i.fetchReply?.();return s;}
+async function privatePanel(i,extra={},checkedAccess){const a=checkedAccess??await access(i),s=session(i,{...extra,admin:a.admin,discordAdmin:a.discordAdmin,profile:a.profile,private:true});s.render=body=>i.editReply(body);if(s.eventId&&await requireNotificationConsent(i,s.eventId,{fivePage:s.fivePage,teamId:s.teamId})){s.consentRequired=true;return s;}if(['channels','presenters'].includes(s.fivePage)){ownerOnly(i);s.configExpected=JSON.stringify(readGincanaConfig(i.guildId));}s.message=await i.editReply({...buildFivePanel(s),flags:MessageFlags.IsComponentsV2})??await i.fetchReply?.();return s;}
 export const openPrivateFive=privatePanel;
 export async function publishSignupNow(source){const a=await access(source);staffOnly(a);const e=event(source);if(!fiveMode(e))throw userError('Abra a gincana com `zero.gincana abrir <nome>` antes de publicar inscrições.');await flushFive(source.guild);const options=await publicationOptions(source,source),fresh=await access(source);staffOnly(fresh);publishFiveSignup(source.guildId,e.id,context(source,fresh),options);await flushFive(source.guild);return event(source).outbox.find(t=>t.type==='five_signup'&&t.generation===event(source).enrollment.generation);}
 function form(s,kind,fields){
@@ -130,6 +131,7 @@ export async function handleFiveInteraction(i){
  if(i.customId?.startsWith('dayaward:')){
   try{await i.deferReply({flags:MessageFlags.Ephemeral});const [,eid,page]=i.customId.split(':');if(event(i)?.id!==eid)throw userError('Esta premiação pertence a uma edição anterior.');await privatePanel(i,{fivePage:page==='team'&&!ownTeam(event(i),i.user.id)?'teams':page});}catch(error){await privateError(i,error);}return true;
  }
+ if(await stageInteraction(i))return true;
  if(await handleCapacitySelect(i))return true;
  if(i.customId?.startsWith('g2:')&&i.customId.split(':')[2]==='fivehome'){try{getSession(i,'g2');if(!i.deferred&&!i.replied)await i.deferReply({flags:MessageFlags.Ephemeral});await privatePanel(i);}catch(error){await privateError(i,error);}return true;}
  if(!i.customId||!['f5:','s5p:','r5p:'].some(p=>i.customId.startsWith(p)))return false;let s,locked=false;
@@ -242,6 +244,8 @@ export async function handleFiveInteraction(i){
 
 export async function handleFiveCommand(message,args=[]){
  const [raw,...rest]=args,action=raw?.toLowerCase();
+ if(action==='recrutar'||action==='vice'&&!rest.length){await teamPrompt(message,action);return true;}
+ if(['status','stats','estatisticas'].includes(action)&&!rest.length){await access(message);const e=event(message);if(!e)throw userError('Abra uma gincana primeiro.');const controls=stageControls(e,message.member?.permissions?.has(P.Administrator),message.guildId);await message.reply({content:statusText(message.guildId,e),components:controls?[controls]:[],allowedMentions:{parse:[]}});return true;}
  if(action==='premiar'){const {awardDay}=await import('./dayAward.js');await awardDay(message,rest);return true;}
  if(['missao','missoes','entregas','minijogo','quiz','caca','anagrama','memoria','bingo'].includes(action))throw userError('Esse recurso foi encerrado. Consulte zero.gincana ajuda.');
  if(action==='ajuda'){const {openGincanaHelp}=await import('../../commands/utilitys/ajuda.js');await openGincanaHelp(message);return true;}

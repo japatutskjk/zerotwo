@@ -1,3 +1,4 @@
+import {statusText,stageControls} from './stages.js';
 import {topPortraits} from './cardPortraits.js';
 import {addCard} from './imageCard.js';
 import {notificationStats} from './notificationService.js';
@@ -57,18 +58,18 @@ export function buildFivePanel(s){
  }
  if(page==='profile'){add('Consulte sua equipe, pontuação e posição atual.');back();return finish();}
  if(page==='home'){
-  controls(b(s,'profile','Meu perfil'));
+  controls(b(s,'profile','Meu perfil'),b(s,'days','📅 Situação atual'));
   add(`**${safe(e.name)}** · ${statuses[e.status]}\n> ${admin?'Prepare as equipes, publique as inscrições e apresente os desafios.':'Escolha sua equipe e participe de cinco dias de desafios.'}`);
   add(`${emoji('friends')} **Equipes:** ${e.teams.length}/5 · **Líderes:** ${e.teams.filter(t=>t.leaderId).length}/5\n${emoji('user')} **Sua equipe:** ${mine?safe(mine.name):'Ainda não escolhida'}\n${emoji('receipt')} **Inscrições:** ${e.enrollment.open?'Abertas':'Fechadas'}`);
   separator(box);
   if(['leader','vice'].includes(profile.role)&&mine)controls(b(s,'requests','Avaliar solicitações',ButtonStyle.Secondary,mine.id));
-  if(admin){controls(b(s,'teams','👥 Equipes',ButtonStyle.Primary),b(s,'signup','📝 Inscrições'),b(s,'ranking','🏆 Ranking'));controls(b(s,'publications','📣 Avisos'),b(s,'days','📅 Etapas'),...(owner?[b(s,'settings','⚙️ Preparação')]:[]));}
+  if(admin){controls(b(s,'teams','👥 Equipes',ButtonStyle.Primary),b(s,'signup','📝 Inscrições'),b(s,'ranking','🏆 Ranking'));controls(b(s,'publications','📣 Avisos'),...(owner?[b(s,'settings','⚙️ Preparação')]:[]));}
   else{controls(b(s,mine?'team':'teams',mine?'👥 Minha equipe':'👥 Escolher equipe',ButtonStyle.Primary,mine?.id||''),b(s,'mine','📝 Minha inscrição'));controls(b(s,'ranking','🏆 Ranking'));}
  }else if(page==='teams'){
   add('Cinco equipes, cinco líderes e uma disputa em conjunto. Escolha uma equipe para ver os detalhes.');
   if(e.teams.length)box.addActionRowComponents(menu(s,'teamselect','Conhecer uma equipe',e.teams.map(t=>opt(t.id,`#${t.number} · Equipe ${t.name}`,`${t.members.length} integrantes · ${t.leaderId?'líder escolhido':'vaga de líder'}`))));
   if(admin&&e.teams.length<5)controls(b(s,'createteams',`➕ Criar ${5-e.teams.length} equipe(s)`,ButtonStyle.Primary));
-  if(admin)add(e.teams.map(t=>`${emoji(t.provisionStatus==='ready'&&t.reviewChannelId?'confirmacao':'typing')} **${safe(t.name)}** · ${t.provisionStatus==='ready'&&t.reviewChannelId?'Cargos e canais prontos':'Preparando recursos'}`).join('\n')||'As equipes ainda não foram criadas.');back();
+  add(e.teams.map(t=>{const vacancies=Math.max(0,(t.maxMembers??c.maxMembersPerTeam)-t.members.length);return '**'+safe(t.name)+'** · '+[!t.leaderId?'Escolha um líder':null,vacancies?'Falta'+(vacancies===1?' 1 membro':'m '+vacancies+' membros'):'Equipe completa'].filter(Boolean).join(' · ');}).join('\n')||'Crie as equipes para começar.');back();
  }else if(page==='team'||page==='leadership'){
   const t=e.teams.find(t=>t.id===s.teamId)||mine;if(!t){add('Escolha uma equipe para continuar.');back();return finish();}
   add(`## ${emoji('friends')} Equipe ${safe(t.name)}\n**Número:** ${t.number} · **Integrantes:** ${t.members.length}/${t.maxMembers??c.maxMembersPerTeam}\n**Líder:** ${t.leaderId?`<@${t.leaderId}>`:'Vaga disponível'} · **Vice:** ${t.viceId?`<@${t.viceId}>`:'Não escolhido'}`);
@@ -95,7 +96,7 @@ export function buildFivePanel(s){
   if(pending.length)box.addActionRowComponents(menu(s,'requestselect','Selecionar pedido para avaliar',pending.slice(s.requestOffset||0,(s.requestOffset||0)+20).map((r,i)=>opt(r.id,`Pedido ${(s.requestOffset||0)+i+1} · ${e.teams.find(t=>t.id===r.teamId)?.name}`,r.kind==='leader'?'Candidatura a líder':'Entrada na equipe','receipt'))));else add('Nenhum pedido pendente para você.');
   if(pending.length>20)controls(b(s,'requestprev','◀️ Anterior').setDisabled(!(s.requestOffset>0)),b(s,'requestnext','Próximos ▶️').setDisabled((s.requestOffset||0)+20>=pending.length));back();
  }else if(page==='days'){
-  add('Acompanhe a situação da gincana.');
+  add(statusText(s.guildId,e));const stageRow=stageControls(e,s.discordAdmin,s.guildId);if(stageRow)box.addActionRowComponents(stageRow);
   if(admin)controls(b(s,'lifecycle',e.status==='preparation'?'▶️ Iniciar gincana':e.status==='running'?'⏸️ Pausar gincana':e.status==='paused'?'▶️ Retomar gincana':'🏆 Gincana encerrada').setDisabled(['finished','archived'].includes(e.status)),...(['running','paused'].includes(e.status)?[b(s,'finish','🏁 Encerrar gincana')]:[]));back();
  }else if(page==='publications'){
   const stats=notificationStats(e);add(`**Avisos privados:** ${stats.sent} enviados · ${stats.pending} na fila · ${stats.blocked} DMs bloqueadas/indisponíveis${stats.uncertain?' · '+stats.uncertain+' envios incertos':''}${stats.limited?' · lote acima de 50 destinatários, não enviado por DM':''}`);

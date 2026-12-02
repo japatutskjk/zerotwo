@@ -23,9 +23,10 @@ function requireCap(event,config,ctx,teamId,action,mission,now) {
   return team;
 }
 export function assignLeadership(guildId,eventId,teamId,slot,userId,ctx) {
-  if(ctx.admin!==true||!['leader','vice'].includes(slot))throw userError('Somente a staff pode nomear ou remover liderança.');
+  if((ctx.admin!==true&&!(ctx.leaderNomination&&slot==='vice'))||!['leader','vice'].includes(slot))throw userError('Somente a staff pode nomear ou remover liderança.');
   return mutate(guildId,eventId,{...ctx,type:'leadership-assign'},event=>{
     const team=findTeam(event,teamId);
+    if(ctx.leaderNomination&&team.leaderId!==ctx.actorId)throw userError('Somente o líder da equipe pode designar o vice.');
     if(userId&&!team.members.includes(userId))throw userError('A pessoa precisa pertencer à mesma equipe.');
     if(userId&&team[slot==='leader'?'viceId':'leaderId']===userId)throw userError('Líder e vice devem ser pessoas diferentes.');
     team[slot+'Id']=userId||null;
