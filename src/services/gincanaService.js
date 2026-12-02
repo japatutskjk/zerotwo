@@ -37,13 +37,20 @@ export function activateEvent(guildId, eventId) {
   if(readEvents(guildId).some(e=>e.registrationPanel?.enabled))registrationOperation({},()=>changeEvents(guildId,events=>{for(const event of events)enqueueRegistration(event,guildId);}));
 }
 export function findTeam(event, value) {
+  value=String(value??'').trim().replace(/^UID\s*-?\s*(\d+)$/i,'#$1');
+  const role=/^<@&(\d{17,20})>$/.exec(value)?.[1]||value;
+  const linked=event?.teams.find(t=>t.roleId===role||t.id===value);
+  if(linked)return linked;
   const numeric = /^#?\d{1,10}$/.test(value.trim()) ? Number(value.trim().replace('#', '')) : null;
   const numbered = numeric === null ? null : event?.teams.find(item => item.number === numeric);
   const named = event?.teams.find(item => item.id === value || normalizeName(item.name) === normalizeName(value));
   if (numbered && named && numbered.id !== named.id && !value.trim().startsWith('#')) {
     throw userError('Nome e número indicam equipes diferentes. Use #' + numbered.number + ' ou #' + named.number + '.');
   }
-  const team = numbered || named;
+  const colors={amarela:'amarelo',vermelha:'vermelho',branca:'branco',preta:'preto',roxa:'roxo'};
+  const color=name=>colors[name]||name;
+  const aliases=numbered||named?[]:event?.teams.filter(t=>color(normalizeName(t.name))===color(normalizeName(value)))||[];
+  const team = numbered || named || (aliases.length===1&&aliases[0]);
   if (!team) throw userError('Equipe não encontrada. Confira o nome completo.');
   return team;
 }
@@ -106,12 +113,13 @@ export function pointAmount(input) {
   if (!/^\d+$/.test(input) || !Number.isSafeInteger(Number(input)) || Number(input) <= 0) throw userError('A quantidade deve ser um número inteiro maior que zero.');
   return Number(input);
 }
+export const pointMemberId=(event,target)=>event?.teams.some(t=>t.roleId===target||t.id===target)?null:parseUserId(target);
 export function changePoints(guildId, eventId, target, action, amount) {
   amount = pointAmount(String(amount));
   if (!['add', 'remover'].includes(action)) throw userError('Use `add` ou `remover`.');
   return mutate(guildId, eventId, event => {
     if (event.status !== 'running') throw userError('Pontuação só pode mudar durante um evento em andamento.');
-    const userId = parseUserId(target);
+    const userId = pointMemberId(event,target);
     let members;
     if (userId) {
       if (!event.teams.some(team => team.members.includes(userId))) throw userError('Essa pessoa não pertence a nenhuma equipe desta gincana.');

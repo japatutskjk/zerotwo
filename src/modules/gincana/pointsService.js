@@ -1,5 +1,5 @@
 import { changeEvents, readEvents } from '../../services/gincanaStore.js';
-import { changePoints, findTeam, parseUserId, pointAmount, teamPoints } from '../../services/gincanaService.js';
+import { changePoints, findTeam, pointMemberId, pointAmount, teamPoints } from '../../services/gincanaService.js';
 import { ensureMutable } from './eventService.js';
 import { operation, normalizeOperationId } from './operationContext.js';
 import { userError } from '../../services/chatPrompt.js';
@@ -12,7 +12,7 @@ export function previewPoints(event, target, action, input) {
   const bonus = ['bonus', 'bonusremover'].includes(action);
   const sign = ['remover', 'bonusremover'].includes(action) ? -1 : 1;
   if (!['add', 'remover', 'bonus', 'bonusremover'].includes(action)) throw userError('Use add, remover, bonus ou bonusremover.');
-  const userId = bonus ? null : parseUserId(target);
+  const userId = bonus ? null : pointMemberId(event,target);
   const team = userId ? event.teams.find(t => t.members.includes(userId)) : findTeam(event, target);
   if (!team) throw userError('Essa pessoa não pertence a uma equipe do evento.');
   const ids = bonus ? [] : userId ? [userId] : [...team.members];
@@ -42,7 +42,7 @@ export function applyPoints(guildId, request, context) {
 export function history(event, target) {
   if (!event) throw userError('Nenhum evento criado. Crie um evento antes de consultar o histórico.');
   if (!target) return [...(event?.transactions || [])].reverse();
-  const userId = parseUserId(target);
+  const userId = pointMemberId({teams:[...event.teams,...event.deletedTeams]},target);
   const team = userId ? null : findTeam({ ...event, teams: [...event.teams, ...event.deletedTeams] }, target);
   return [...event.transactions].reverse().filter(tx => userId ? JSON.stringify(tx.before?.scores?.[userId]) !== JSON.stringify(tx.after?.scores?.[userId]) : tx.target === team.id || JSON.stringify(tx.before?.teams?.find(t => t.id === team.id)) !== JSON.stringify(tx.after?.teams?.find(t => t.id === team.id)) || [...new Set([...(tx.before?.teams?.find(t=>t.id===team.id)?.members||[]),...(tx.after?.teams?.find(t=>t.id===team.id)?.members||[])])].some(id=>(tx.before?.scores?.[id]||0)!==(tx.after?.scores?.[id]||0)));
 }

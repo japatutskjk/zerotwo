@@ -109,7 +109,7 @@ export async function executeCommand(message,args=[]){
    if(parsed.length>1&&parsed[0]?.toLowerCase()==='editar'){const t=findTeam(event,parsed.slice(1).join(' '));await requireAccess(message.guild,message.author.id,message.channel,true);await openScreen(message,{page:'team',teamId:t.id});await sendText(message,'Use ✏️ Editar no detalhe da equipe para revisar nome, cor e descrição antes de salvar.');return;}
    if(parsed.length>1&&parsed[0]?.toLowerCase()==='restaurar'){
     await requireAccess(message.guild,message.author.id,message.channel,true);
-    const value=parsed.slice(1).join(' '),selected=event?.deletedTeams.find(t=>t.id===value||String(t.number)===value.replace(/^#/,''));if(!selected)throw userError('Equipe arquivada não encontrada. Use número fixo ou ID.');
+    const value=parsed.slice(1).join(' '),selected=findTeam({teams:event?.deletedTeams||[]},value);if(!selected)throw userError('Equipe arquivada não encontrada. Use número fixo ou ID.');
     await confirmMessage(message,s=>pending(s,{kind:'restoreteam',teamId:selected.id,expectedTeam:teamFingerprint(selected),summary:`Restaurar #${selected.number} ${selected.name.replace(/[@`*_~]/g,'')}?\nRecursos serão reutilizados quando disponíveis. A equipe volta vazia, sem reatribuir acessos antigos; pontos e histórico são preservados.`}));return;
    }
    const transferAt=parsed.findIndex(v=>v.toLowerCase()==='transferir');
@@ -183,7 +183,13 @@ export async function executeCommand(message,args=[]){
   if(action==='criar'){if(!event)throw userError('Abra a gincana com zero.gincana abrir <nome> antes de criar as equipes.');const result=operation(ctx,()=>createTeam(message.guildId,rest.join(' ')));await flushTeams(message.guild);const created=findTeam(getEvent(message.guildId),result.teamId);await sendText(message,`✅ Equipe #${created.number} registrada. ${provisioningSummary(created)} O novo evento começa em preparação.`);return;}
   if(action==='remover'){await confirmMessage(message,s=>confirmDelete(s,rest.join(' ')));return;}
   if(action==='lider'){
-   const team=findTeam(event,rest.slice(0,-1).join(' ')),id=await validateMember(message.guild,rest.at(-1)||'');await requireAccess(message.guild,message.author.id,message.channel,true);
+   const team=findTeam(event,rest.slice(0,-1).join(' '));
+   if(rest.at(-1)?.toLowerCase()==='remover'){
+    await requireAccess(message.guild,message.author.id,message.channel,true);
+    assignLeadership(message.guildId,event.id,team.id,'leader',null,{...ctx,admin:true});
+    await flushTeams(message.guild);await sendText(message,'Liderança removida. O integrante continua na equipe.');return;
+   }
+   const id=await validateMember(message.guild,rest.at(-1)||'');await requireAccess(message.guild,message.author.id,message.channel,true);
    requireCurrentEvent(message.guildId,event?.id);
    operation({...ctx,target:team.id},()=>updateMember(message.guildId,event.id,team.id,'leader',id));await flushTeams(message.guild);await sendText(message,`✅ Líder definido. ${provisioningSummary(findTeam(getEvent(message.guildId),team.id))}`);return;
   }

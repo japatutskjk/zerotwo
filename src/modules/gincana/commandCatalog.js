@@ -2,7 +2,8 @@ const panel='Painel',chat='Comando por chat',both='Comando/Painel';
 // Os atalhos antigos permanecem executáveis; a navegação nova não cria outro evento.
 export const GINCANA_COMMANDS=Object.freeze([
  ['participar','zero.gincana stats | estatisticas | /gincana status',both,'Veja os pontos, os dias concluídos e os vencedores.'],
- ['equipes','zero.gincana adicionar <membro> <@cargoDaEquipe>',chat,'Adiciona um participante e concede o cargo. Líderes gerenciam sua equipe e a administração gerencia todas.'],
+ ['equipes','zero.gincana equipes listar',chat,'Lista líder, vice e demais membros de cada equipe.'],
+ ['equipes','zero.gincana adicionar <membro> <equipe>',chat,'Adiciona um participante e concede o cargo. Líderes gerenciam sua equipe e a administração gerencia todas.'],
  ['equipes','zero.gincana recrutar [@cargoDaEquipe]',chat,'O líder convida uma pessoa para a equipe. O convite dura um minuto.'],
  ['equipes','zero.gincana vice',chat,'O líder menciona um integrante para designar o vice.'],
  ['administracao','/evento abrir | fechar',both,'Administradores do Discord abrem e fecham os canais do dia.','staff'],
@@ -29,7 +30,7 @@ export const GINCANA_COMMANDS=Object.freeze([
  ['equipes','zero.gincana equipe <equipe> reparar',both,'Repara recursos gerenciados, com confirmação.','staff'],
  ['equipes','zero.gincana remover <equipe>',both,'Arquiva a equipe e seus acessos após confirmação.','staff'],
  ['equipes','zero.gincana equipe restaurar <número>',both,'Restaura equipe arquivada quando houver espaço.','staff'],
- ['equipes','zero.gincana lider <equipe> <@pessoa ou ID>',both,'Define a liderança conforme os requisitos da equipe.','staff'],
+ ['equipes','zero.gincana lider <equipe> <@pessoa, ID ou remover>',both,'Define a liderança conforme os requisitos da equipe.','staff'],
  ['equipes','zero.gincana vice <equipe> <@pessoa, ID ou remover>',chat,'Define ou remove o vice entre os integrantes.','staff'],
  ['equipes','zero.gincana solicitacoes',panel,'Avalia pedidos de entrada/liderança permitidos ao seu perfil.'],
  ['equipes','zero.gincana lideranca',panel,'Abre os controles da sua equipe e capacidades habilitadas.'],

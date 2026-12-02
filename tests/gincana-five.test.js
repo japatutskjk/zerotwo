@@ -100,3 +100,14 @@ test('Cinco/remover e adicionar em outra equipe revoga o cargo antigo imediatame
  await addByRole(msg,[m.id,'<@&'+destino.roleId+'>']);
  assert.ok(m.roles.cache.has(destino.roleId));assert.equal(core.ownTeam(event(s),m.id).id,destino.id);
 });
+
+test('Cinco/referências equivalentes e reconciliação de saída ou perda do cargo',async()=>{
+ const {reconcileRoster}=await import('../src/modules/gincana/roster.js');
+ const s=fixture();await teams(s);const t=event(s).teams[0],a=s.g.makeMember(),b=s.g.makeMember();
+ for(const ref of [t.name,String(t.number),'#'+t.number,'UID - '+t.number,t.id,t.roleId,'<@&'+t.roleId+'>'])assert.equal(core.findTeam(event(s),ref).id,t.id);
+ assert.equal(core.pointMemberId(event(s),t.roleId),null);
+ store.changeEvents(s.g.id,es=>{const team=es.find(e=>e.id===s.eid).teams[0];team.members=[a.id,b.id];team.leaderId=a.id;team.viceId=b.id;});
+ s.g.roles.fetch=async()=>s.g.roles.cache;
+ s.g.client.rest={get:async()=>[{user:{id:a.id,bot:false},roles:[]}]};
+ await reconcileRoster(s.g);const result=event(s).teams[0];assert.deepEqual(result.members,[]);assert.equal(result.leaderId,null);assert.equal(result.viceId,null);
+});

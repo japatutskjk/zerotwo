@@ -13,7 +13,7 @@ export async function awardDay(message,args){
  const {guild,guildId,author,channel}=message;
  const authorize=()=>requireAccess(guild,author.id,channel,true);
  await authorize();
- const event=getEvent(guildId),team=findTeam(event,event?.teams.find(t=>t.name.toLowerCase().replace(/[ao]$/,'')===match[1].toLowerCase().replace(/[ao]$/,''))?.id||match[1]),day=match[2];
+ const event=getEvent(guildId),team=findTeam(event,match[1]),day=match[2];
  const key=[guildId,event.id,day].join(':');
  if(pending.has(key))throw userError('Já existe uma premiação em andamento para esse dia.');
  pending.add(key);
