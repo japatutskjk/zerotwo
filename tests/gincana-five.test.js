@@ -86,3 +86,17 @@ test('Cinco/admin sem equipe adiciona pelo cargo e erro do Discord não ocupa va
  await assert.rejects(addByRole(msg,[other.id,'<@&'+t.roleId+'>']),/Permissão recusada/);
  assert.equal(core.ownTeam(event(s),other.id),null);
 });
+
+test('Cinco/remover e adicionar em outra equipe revoga o cargo antigo imediatamente',async()=>{
+ const {leaveWithRole,addByRole}=await import('../src/modules/gincana/roster.js');
+ const {updateMember}=await import('../src/modules/gincana/teamService.js');
+ const s=fixture();await teams(s);const [origem,destino]=event(s).teams,m=s.g.makeMember();
+ const msg={guild:s.g,guildId:s.g.id,author:{id:s.g.ownerId},channel:s.channel,reply:async()=>{}};
+ await addByRole(msg,[m.id,'<@&'+origem.roleId+'>']);
+ await assert.rejects(leaveWithRole(s.g,s.eid,origem.id,m.id,()=>{throw Error('Falha ao salvar');}),/Falha ao salvar/);
+ assert.ok(m.roles.cache.has(origem.roleId));
+ await leaveWithRole(s.g,s.eid,origem.id,m.id,()=>updateMember(s.g.id,s.eid,origem.id,'remove',m.id));
+ assert.equal(m.roles.cache.has(origem.roleId),false);
+ await addByRole(msg,[m.id,'<@&'+destino.roleId+'>']);
+ assert.ok(m.roles.cache.has(destino.roleId));assert.equal(core.ownTeam(event(s),m.id).id,destino.id);
+});

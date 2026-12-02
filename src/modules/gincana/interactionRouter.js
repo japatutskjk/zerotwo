@@ -1,3 +1,4 @@
+import {leaveWithRole} from './roster.js';
 import {sendPanelView} from '../../services/cloud/runtime.js';
 const navigation=new Set(['home','teams','ranking','missions','points','events','summary','history','eventhistory','refresh','team','mission','prev','next','rankprev','ranknext','memberprev','membernext','historyprev','historynext','rankequipes','rankmembros','backteam','selectevent']);
 import {discordTime,userTime} from './discordTime.js';
@@ -159,6 +160,7 @@ export async function handleInteraction(i){
    requireCurrentEvent(s.guildId,p.eventId);
    if(p.kind==='leave'&&(!team||team.id!==p.teamId||event?.id!==p.eventId))throw userError('Sua equipe mudou. Abra o painel novamente.');
    if(p.kind==='missioncancel')operation({actorId:i.user.id,operationId:p.operationId,type:'mission-cancel'},()=>updateMission(s.guildId,p.eventId,p.missionId,'cancelar'));
+   else if(!p.done&&['removemember','leave'].includes(p.kind))await leaveWithRole(i.guild,p.eventId,p.teamId,p.userId||i.user.id,()=>executeConfirmation(s,i.guild,i.user.id));
    else executeConfirmation(s,i.guild,i.user.id);
    if(p.kind==='resetconfig')await i.followUp?.({content:'✅ Configurações redefinidas. Os dados da competição foram preservados. Use `zero.config gincana` para reconfigurar e ativar.',flags:MessageFlags.Ephemeral});
    s.page=p.kind==='leave'?'home':p.previousPage==='confirm'?'home':p.previousPage||'home';

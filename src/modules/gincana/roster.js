@@ -14,13 +14,29 @@ export async function recruitmentTeam(m,e,role){
  if(!staff&&team.leaderId!==m.author.id)throw userError('Você só pode recrutar para a equipe que lidera.');
  return team;
 }
+export async function leaveWithRole(guild,eid,tid,uid,commit){
+ const key=guild.id+':'+uid;
+ if(changes.has(key))throw userError('Já existe uma alteração de equipe em andamento para esta pessoa.');
+ changes.set(key,tid);
+ try{
+  const e=getEvent(guild.id),team=e?.teams.find(t=>t.id===tid);
+  if(!team||e.id!==eid||!team.members.includes(uid))throw userError('A pessoa já não pertence a esta equipe.');
+  if(!team.roleId)return commit();
+  const member=await guild.members.fetch({user:uid,force:true}).catch(err=>{if(Number(err.code)!==10007)throw err;return null;});
+  const had=member?.roles.cache.has(team.roleId);
+  if(had)await member.roles.remove(team.roleId,'Saída confirmada da equipe');
+  try{return await commit();}catch(err){if(had&&getEvent(guild.id)?.teams.find(t=>t.id===tid)?.members.includes(uid))await member.roles.add(team.roleId,'Saída não concluída');throw err;}
+ }finally{changes.delete(key);}
+}
 export async function joinWithRole(guild,eid,tid,uid,commit,{existing=false}={}){
  const key=guild.id+':'+uid;if(changes.has(key))throw userError('Esta entrada já está sendo processada.');changes.set(key,tid);
  try{
   const member=await guild.members.fetch({user:uid,force:true});
   const e=getEvent(guild.id),t=e?.teams.find(t=>t.id===tid);
   if(e?.id!==eid||!t?.roleId||!readGincanaConfig(guild.id).enabled||e.emergency?.active||['finished','archived'].includes(e.status))throw userError('Equipe indisponível para entrada.');
-  if(member.user.bot||e.teams.some(x=>x.id!==tid&&(x.members.includes(uid)||member.roles.cache.has(x.roleId))))throw userError('A pessoa já tem outra equipe ou não é participante elegível.');
+  if(member.user.bot)throw userError('Bots não podem participar da gincana.');
+  const other=e.teams.find(x=>x.id!==tid&&(x.members.includes(uid)||member.roles.cache.has(x.roleId)));
+  if(other)throw userError('A pessoa ainda pertence à equipe '+other.name+'. Para mover diretamente, use zero.gincana equipe #'+other.number+' transferir <@'+uid+'> #'+t.number+'.');
   if(!existing&&t.members.includes(uid))throw userError('Essa pessoa já pertence à equipe.');
   if(!t.members.includes(uid)&&t.members.length>=(t.maxMembers??readGincanaConfig(guild.id).maxMembersPerTeam))throw userError('A equipe está cheia.');
   const had=member.roles.cache.has(t.roleId);
