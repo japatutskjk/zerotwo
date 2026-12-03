@@ -18,7 +18,6 @@ export function jsonStore(name,{validate=()=>{}}={}){
  const file=path.resolve(dataDirectory(),name);
  let cached,signature;
  function read(){
-  if(name!=='gincanas.json')return fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,'')):{};
   const stat=fs.statSync(file,{bigint:true,throwIfNoEntry:false});
   if(!stat){cached=signature=undefined;return {};}
   const current=[stat.dev,stat.ino,stat.size,stat.mtimeNs,stat.ctimeNs].join('/');

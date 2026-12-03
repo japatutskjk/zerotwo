@@ -3,7 +3,7 @@ import {addCard} from './imageCard.js';
 import {discordTime} from './discordTime.js';
 import {randomUUID,createHash} from 'node:crypto';
 import {ContainerBuilder,TextDisplayBuilder,ActionRowBuilder,ButtonBuilder,ButtonStyle,MessageFlags,escapeMarkdown,EmbedBuilder,ChannelType} from 'discord.js';
-import {readEvents,changeEvents} from '../../services/gincanaStore.js';
+import {readEvents,changeEvents,selectEvents} from '../../services/gincanaStore.js';
 import {readGincanaConfig} from '../../services/guildConfig.js';
 import {repositoryEvents} from '../../services/jsonStore.js';
 import {operation} from './operationContext.js';
@@ -136,9 +136,9 @@ export function recoverScoreboards(guildId,{now=Date.now()}={}){
 }
 export function startScoreboards(client,{clock=Date.now,setTimer=setTimeout,clearTimer=clearTimeout}={}){
  let stopped=false,timer,wakeAt=Infinity,busy=false,dirty=false;
- const pending=()=>[...client.guilds.cache.values()].flatMap(g=>readGincanaConfig(g.id).enabled?readEvents(g.id).filter(e=>e.scoreboard?.enabled&&['pending','error','processing'].includes(boardTask(e)?.status)).map(e=>boardTask(e)):[]);
+ const pending=()=>[...client.guilds.cache.values()].flatMap(g=>readGincanaConfig(g.id).enabled?selectEvents(g.id,events=>events.filter(e=>e.scoreboard?.enabled&&['pending','error','processing'].includes(boardTask(e)?.status)).map(e=>({nextAttemptAt:boardTask(e).nextAttemptAt}))):[]);
  const schedule=(delay=250)=>{if(stopped)return;const when=clock()+Math.max(0,delay);if(timer&&wakeAt<=when)return;if(timer)clearTimer(timer);wakeAt=when;timer=setTimer(tick,Math.max(0,delay));timer?.unref?.();};
- const tick=async()=>{timer=null;wakeAt=Infinity;if(busy||stopped)return;busy=true;dirty=false;try{const jobs=[];for(const guild of client.guilds.cache.values())for(const event of readEvents(guild.id)){
+ const tick=async()=>{timer=null;wakeAt=Infinity;if(busy||stopped)return;busy=true;dirty=false;try{const jobs=[];for(const guild of client.guilds.cache.values())for(const event of selectEvents(guild.id,events=>events.map(e=>({id:e.id,status:e.status,gincanaFlowVersion:e.gincanaFlowVersion,scoreboard:{enabled:e.scoreboard?.enabled,configFingerprint:e.scoreboard?.configFingerprint},task:boardTask(e)?.status,due:boardTask(e)?.nextAttemptAt})))){
   if(!event.scoreboard?.enabled){
     const config=readGincanaConfig(guild.id);
     if(event.gincanaFlowVersion===1 && config.enabled && config.activeEventId===event.id && config.rankingChannelId && ['preparation','running'].includes(event.status)) requestScoreboard(guild.id,event.id);
@@ -146,6 +146,7 @@ export function startScoreboards(client,{clock=Date.now,setTimer=setTimeout,clea
   }
   const cfg=readGincanaConfig(guild.id),fingerprint=JSON.stringify([cfg.rankingChannelId,cfg.rankingFreezeOnPause,cfg.enabled,'uid-v1']);
   if(event.scoreboard.configFingerprint!==fingerprint)changeBoard(guild.id,event.id,e=>{e.scoreboard.configFingerprint=fingerprint;enqueueScoreboard(e,guild.id,{now:clock(),immediate:true});});
+  if(event.scoreboard.configFingerprint===fingerprint&&(!['pending','error','processing'].includes(event.task)||event.due>clock()))continue;
   jobs.push(()=>processScoreboard(guild,event.id,{now:clock()}));
  }await Promise.all(Array.from({length:Math.min(4,jobs.length)},async()=>{while(jobs.length)await jobs.shift()();}));}catch{console.error('Placar pendente: consulte diagnóstico e ranking reparar.');}finally{busy=false;const tasks=pending();if(dirty)schedule();else if(tasks.length)schedule(Math.max(10,Math.min(...tasks.map(t=>t.nextAttemptAt||clock()))-clock()));}};
  for(const guild of client.guilds.cache.values())recoverScoreboards(guild.id,{now:clock()});

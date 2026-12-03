@@ -19,6 +19,11 @@ const teamIntent=(team,deleted)=>JSON.stringify({name:team.name,members:team.mem
 const resetJobs=jsonStore('guild-resets.json');
 const store=jsonStore('gincanas.json',{validate:validateEvents});
 export const readEvents=guildId=>{const events=store.read(guildId,[]);if(events.some(e=>e.schemaVersion!==2||!e.foundationVersion))return store.change(guildId,[],saved=>{saved.forEach(migrateEvent);return structuredClone(saved)});return events;};
+export function selectEvents(guildId,project){
+ const result=store.select(guildId,[],events=>events.some(e=>e.schemaVersion!==2||!e.foundationVersion)?undefined:project(events));
+ return result===undefined?project(readEvents(guildId)):result;
+}
+export const guildEventsVersion=gid=>selectEvents(gid,events=>events.reduce((sum,e)=>sum+(e.version||0),0));
 export function pendingEffects(guildId,handlers,now,limit){
  const select=events=>events.flatMap(event=>event.outbox||[]).filter(item=>
   ['pending','error','waiting_config'].includes(item.status)&&item.nextAttemptAt<=now&&handlers[item.type]

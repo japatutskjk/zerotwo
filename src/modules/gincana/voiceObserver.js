@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {Events, GatewayIntentBits, ChannelType, PermissionFlagsBits} from 'discord.js';
-import {readEvents, changeEvents} from '../../services/gincanaStore.js';
+import {readEvents, changeEvents, selectEvents} from '../../services/gincanaStore.js';
 import {readGincanaConfig} from '../../services/guildConfig.js';
 import {getEvent} from '../../services/gincanaService.js';
 import {operation} from './operationContext.js';
@@ -44,7 +44,9 @@ function pauseUncertainArena(m, reason, now) {
   a.history.push({kind: 'clock_uncertain', at: now, roundId: r.id, reason});
 }
 export function observePresence(guild, {now = Date.now(), epoch = 'manual'} = {}) {
-  const gid = guild.id, cfg = readGincanaConfig(gid), diag = presenceDiagnostic(guild), current = getEvent(gid);
+  const gid = guild.id;
+  if (!selectEvents(gid,events=>events.some(e=>e.missions?.some(liveMission)))) return;
+  const cfg = readGincanaConfig(gid), diag = presenceDiagnostic(guild), current = getEvent(gid);
   if (!diag.ok || !cfg.enabled) {invalidatePresence(gid, diag.reasons.join(' ') || 'Comando desativado.', {now}); return;}
   if (!current) return;
   if (!current.missions.some(m => liveMission(m) && liveOpen(current, m, now))) {

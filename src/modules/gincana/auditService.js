@@ -1,3 +1,4 @@
+import {guildEventsVersion} from '../../services/gincanaStore.js';
 import {deliverFeedback} from './feedbackDelivery.js';
 import {migrateMyrothCapacity,sendCapacityNotice} from './capacityMigration.js';
 import {syncFunctionRoles} from './functionRoles.js';
@@ -72,7 +73,7 @@ export function startOutbox(client){
    try { await syncFunctionRoles(guild); } catch (error) { console.error('Sincronização de cargos da gincana pendente', guild.id, error.code || error.name); }
    refreshFiveAccess(guild);refreshGameRoomAccess(guild);
    const current=registrationEvent(guild.id),r=current?.registration;if(readGincanaConfig(guild.id).enabled&&!current?.emergency?.active&&current?.status==='preparation'&&r&&!r.distributed&&r.entries.some(e=>e.status==='waitlisted')&&occupied(current,r)<r.limit&&(queueChecks.get(guild.id)||0)<Date.now()){queueChecks.set(guild.id,Date.now()+30000);await reconcileQueue(guild,current.id,{type:'registration-queue-recovery'});}
-   const beforeVersion=readEvents(guild.id).reduce((n,e)=>n+(e.version||0),0);
+   const beforeVersion=guildEventsVersion(guild.id);
    await processOutbox(guild.id,{
     announcement_buttons:item=>updateAnnouncementButtons(guild,item),notice_feedback:item=>deliverFeedback(guild,item),capacity_notice:item=>sendCapacityNotice(guild,item),...fiveHandlers(guild),...gameDeliveryHandlers(guild),
     prize_delivery:item=>deliverPrize(guild,item),
@@ -87,7 +88,7 @@ export function startOutbox(client){
     audit:async item=>{if(!readGincanaConfig(guild.id).auditChannelId)return{waiting:true};const warning=await auditOperation(guild,item.transactionId);if(warning)throw Error(warning);},
     publication:async item=>{const warning=await notify(guild,item.description,{publication:true,operationId:item.operationId});if(warning)throw Error(warning);}
    });
-   if(readEvents(guild.id).reduce((n,e)=>n+(e.version||0),0)!==beforeVersion){const {refreshScreens}=await import('./session.js');await refreshScreens(guild.id);}
+   if(guildEventsVersion(guild.id)!==beforeVersion){const {refreshScreens}=await import('./session.js');await refreshScreens(guild.id);}
  }}catch{console.error('Outbox pendente: conferir diagnóstico e disponibilidade.');}finally{busy=false;}};
  const timer=setInterval(tick,5000);timer.unref();void tick();return()=>clearInterval(timer);
 }

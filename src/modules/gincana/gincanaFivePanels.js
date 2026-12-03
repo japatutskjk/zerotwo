@@ -1,3 +1,4 @@
+import {sendPanelView} from '../../services/cloud/runtime.js';
 import {teamListEmbeds} from './teamList.js';
 import {addByRole,joinWithRole,leaveWithRole} from './roster.js';
 import {teamPrompt,statusText,stageControls,stageInteraction} from './stages.js';
@@ -43,14 +44,15 @@ const staffOnly=a=>{if(!a.admin)throw userError('Somente administradores configu
 const ownerPages=new Set(['channels','presenters','savechannels','savepresenters','channel','presenter','enable','automaticchannels','settingsmore']);
 const staffActions=new Set(['new','createteams','publish','togglesignup','settings','signup','publications','writenotice','sendnotice','missions','lifecycle','finish','leadership','leaderselect','repairresources']);
 
-async function access(i,s){
- const uid=actor(i),member=await i.guild.members.fetch({user:uid,force:true});
+async function access(i,s,useMessageMember=false){
+ const uid=actor(i),member=useMessageMember&&i.member?.user?.id===uid?i.member:await i.guild.members.fetch({user:uid,force:true});
  if(!member||member.user.bot)throw userError('Somente membros humanos deste servidor podem usar a gincana.');
  const c=readGincanaConfig(i.guildId),authorized=c.enabled?await requireAccess(i.guild,uid,i.channel,false,member):{admin:isOwner(i.guild,uid)},admin=authorized.admin;
  if(!c.enabled&&!isOwner(i.guild,uid))throw userError('A gincana está desativada. O dono pode ativá-la em `zero.config gincana`.');
- if(event(i)?.emergency?.active&&!admin)throw userError('A gincana está em manutenção. Aguarde a administração.');
- if(s?.eventId&&event(i)?.id!==s.eventId)throw userError('A gincana mudou. Abra seu painel novamente com `zero.gincana`.');
- const profile=gincanaProfile(i.guild,uid,event(i),{admin});if(s){s.admin=admin;s.discordAdmin=member.permissions?.has(P.Administrator);s.profile=profile;}return {admin,config:c,profile,discordAdmin:member.permissions?.has(P.Administrator)};
+ const activeEvent=event(i);
+ if(activeEvent?.emergency?.active&&!admin)throw userError('A gincana está em manutenção. Aguarde a administração.');
+ if(s?.eventId&&activeEvent?.id!==s.eventId)throw userError('A gincana mudou. Abra seu painel novamente com `zero.gincana`.');
+ const profile=gincanaProfile(i.guild,uid,activeEvent,{admin});if(s){s.admin=admin;s.discordAdmin=member.permissions?.has(P.Administrator);s.profile=profile;}return {admin,config:c,profile,discordAdmin:member.permissions?.has(P.Administrator)};
 }
 function session(i,extra={}){return newSession('f5',source(i),{guild:i.guild,eventId:event(i)?.id,admin:false,private:false,fivePage:'home',...extra});}
 export async function openFiveEntry(message,extra={},checkedAccess){
@@ -257,12 +259,13 @@ export async function handleFiveCommand(message,args=[]){
  if(['missao','missoes','entregas','minijogo','quiz','caca','anagrama','memoria','bingo'].includes(action))throw userError('Esse recurso foi encerrado. Consulte zero.gincana ajuda.');
  if(action==='ajuda'){const {openGincanaHelp}=await import('../../commands/utilitys/ajuda.js');await openGincanaHelp(message);return true;}
  if(action==='vercomo'){await openPreviewEntry(message);return true;}
- if(usesFiveFlow(message.guildId)&&action==='minijogo'&&rest[0]==='publicar'){const a=await access(message);staffOnly(a);const e=event(message),m=e?.missions.find(m=>m.id===rest[1]||String(m.number)===rest[1]);if(m?.engineVersion!==3)throw userError('Use `zero.gincana minijogo publicar <número>` e escolha um mini-jogo existente.');const {publishGameNow}=await import('./gamePublicPanels.js');const p=await publishGameNow(message.guild,e.id,m.id,{...context(message,a),username:message.author.username});await message.reply({content:p.messageId?`Mini-jogo publicado em <#${p.channelId}>.`:'Publicação salva. Confira permissões e acompanhe o painel do jogo.',allowedMentions:{parse:[],repliedUser:false}});return true;}
+ if(action==='minijogo'&&rest[0]==='publicar'&&usesFiveFlow(message.guildId)){const a=await access(message);staffOnly(a);const e=event(message),m=e?.missions.find(m=>m.id===rest[1]||String(m.number)===rest[1]);if(m?.engineVersion!==3)throw userError('Use `zero.gincana minijogo publicar <número>` e escolha um mini-jogo existente.');const {publishGameNow}=await import('./gamePublicPanels.js');const p=await publishGameNow(message.guild,e.id,m.id,{...context(message,a),username:message.author.username});await message.reply({content:p.messageId?`Mini-jogo publicado em <#${p.channelId}>.`:'Publicação salva. Confira permissões e acompanhe o painel do jogo.',allowedMentions:{parse:[],repliedUser:false}});return true;}
  if(action==='painel'&&rest[0]==='publicar'){const {requestFixedHub}=await import('./fixedPanels.js');const b=await requestFixedHub(message.guild,message.author.id);await message.reply({content:b?.phase==='ready'?`Painel fixo publicado em <#${b.channelId}>.`:'Publicação salva. Confira as permissões e atualize o painel.',allowedMentions:{parse:[],repliedUser:false}});return true;}
  if(!usesFiveFlow(message.guildId)&&!['abrir','canais','apresentadores'].includes(action))return false;
  const recognized=new Set([undefined,'perfil','menu','mena','rank','painel','meu','abrir','evento','criar','equipe','equipes','inscricao','inscricoes','solicitacoes','canais','apresentadores','dias','quiz','caca','anagrama','memoria','bingo','aviso','anuncio','iniciar','pausar','retomar','finalizar']);
  if(!recognized.has(action))return false;
- const a=await access(message),ctx=context(message,a),e=event(message),reply=content=>message.reply({content,allowedMentions:{parse:[],repliedUser:false}});
+ const readOnlyHome=!action||action==='painel'&&!rest.length;
+ const a=await access(message,undefined,readOnlyHome),ctx=context(message,a),e=event(message),reply=content=>message.reply({content,allowedMentions:{parse:[],repliedUser:false}});
  if(action==='evento'){await reply('A gincana já é o evento. Use `zero.gincana abrir <nome>` para começar ou `zero.gincana` para continuar.');return true;}
  if(action==='abrir'){staffOnly(a);if(!rest.length){await openFiveEntry(message);return true;}openFiveGincana(message.guildId,rest.join(' '),ctx);await openFiveEntry(message,{fivePage:'teams'});return true;}
  if(action==='canais'||action==='apresentadores'){ownerOnly(message);await openFiveEntry(message,{fivePage:action==='canais'?'channels':'presenters'});return true;}
@@ -293,5 +296,6 @@ export async function handleFiveCommand(message,args=[]){
   await reply(task?.status==='done'?`✅ Inscrições publicadas em <#${task.channelId}>. As pessoas já podem escolher a equipe.`:'📝 Painel salvo para publicação. Confira a preparação em `zero.gincana` → Inscrições e atualize para acompanhar o envio.');return true;
  }
  if(['inscricao','inscricoes'].includes(action)&&rest[0]==='fechar'){if(!e)throw userError('Abra a gincana primeiro com `zero.gincana abrir <nome>`.');setFiveEnrollment(message.guildId,e.id,false,ctx);await flushFive(message.guild);}
+ if(readOnlyHome){await sendPanelView(()=>openFiveEntry(message,{fivePage:page},a));return true;}
  await openFiveEntry(message,{fivePage:page,...(['inscricao','inscricoes'].includes(action)&&['publicar','abrir'].includes(rest[0])?{resume:'publish'}:{})},rest.length?undefined:a);return true;
 }
