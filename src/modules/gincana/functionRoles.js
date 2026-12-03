@@ -3,6 +3,7 @@ import {readGincanaConfig} from '../../services/guildConfig.js';
 import {getEvent} from '../../services/gincanaService.js';
 
 const store = jsonStore('config.json');
+export const leaderRoleId=gid=>store.read(gid,{}).functionRoles?.leader?.id;
 const running = new Map();
 const names = {leader:'Líder', vice:'Vice-líder', presenter:'Apresentador'};
 

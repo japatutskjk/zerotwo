@@ -251,7 +251,7 @@ export async function handleFiveCommand(message,args=[]){
  const [raw,...rest]=args,action=raw?.toLowerCase();
  if(['equipes','equipe'].includes(action)&&rest.length===1&&rest[0].toLowerCase()==='listar'){await access(message);for(const embed of teamListEmbeds(event(message)))await message.channel.send({embeds:[embed],allowedMentions:{parse:[]}});return true;}
  if(action==='adicionar'){await addByRole(message,rest);return true;}
- if(action==='recrutar'||action==='vice'&&!rest.length){await teamPrompt(message,action,rest.join(' '));return true;}
+ if(action==='recrutar'||action==='vice'&&rest.length<=1){await teamPrompt(message,action,action==='recrutar'?rest.join(' '):undefined,action==='vice'?rest[0]:undefined);return true;}
  if(['status','stats','estatisticas'].includes(action)&&!rest.length){await access(message);const e=event(message);if(!e)throw userError('Abra uma gincana primeiro.');const controls=stageControls(e,message.member?.permissions?.has(P.Administrator),message.guildId);await message.reply({content:statusText(message.guildId,e),components:controls?[controls]:[],allowedMentions:{parse:[]}});return true;}
  if(action==='premiar'){const {awardDay}=await import('./dayAward.js');await awardDay(message,rest);return true;}
  if(['missao','missoes','entregas','minijogo','quiz','caca','anagrama','memoria','bingo'].includes(action))throw userError('Esse recurso foi encerrado. Consulte zero.gincana ajuda.');

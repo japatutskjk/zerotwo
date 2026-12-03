@@ -18,12 +18,12 @@ export async function awardDay(message,args){
  if(pending.has(key))throw userError('Já existe uma premiação em andamento para esse dia.');
  pending.add(key);
  try{
-  const standard=day==='1'&&/^amarel[ao]$/i.test(team.name)&&guildId==='1488578511563395194';
-  await message.reply('Envie no chat o anexo ou o link direto da imagem da premiação.'+(standard?' Para usar a arte da Equipe Amarela com 30 pontos, escreva `padrão`.':'')+' Para sair, escreva `cancelar`.');
+  const standard=guildId==='1488578511563395194'&&(day==='1'&&/^amarel[ao]$/i.test(team.name)?'amarela':day==='2'&&/^branc[ao]$/i.test(team.name)?'branca':null);
+  await message.reply('Envie no chat o anexo ou o link direto da imagem da premiação.'+(standard?' Para usar a arte oficial deste dia, escreva `padrão`.':'')+' Para sair, escreva `cancelar`.');
   const responses=await channel.awaitMessages({filter:m=>m.author.id===author.id&&!m.content.startsWith('zero.'),max:1,time:600000});
   const response=responses.first();
   if(!response||response.content.trim().toLowerCase()==='cancelar')return message.reply('Premiação cancelada.');
-  const bytes=standard&&/^padr[aã]o$/i.test(response.content.trim())?await readFile(new URL('./premio-myroth-amarela.jpg',import.meta.url)):await fetchPublicationImage(imageFromChat(response).url,{limit:publicationUploadLimit(message)});
+  const bytes=standard&&/^padr[aã]o$/i.test(response.content.trim())?await readFile(new URL('./premio-myroth-'+standard+'.jpg',import.meta.url)):await fetchPublicationImage(imageFromChat(response).url,{limit:publicationUploadLimit(message)});
   const name='premiacao-dia-'+day+'.'+imageExtension(bytes);
   const {config}=await authorize();
   const current=getEvent(guildId);

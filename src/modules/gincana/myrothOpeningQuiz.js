@@ -37,3 +37,18 @@ export async function importMyrothQuiz(client){
  }));
  requestScoreboard(guildId,eventId);
 }
+
+export function importMyrothFestinha(client){
+ const event=getEvent(guildId);
+ if(event?.id!==eventId||event.myrothFestinha||!client.guilds.cache.has(guildId))return;
+ const points={branco:75,amarelo:45,verde:30,vermelho:20,azul:5};
+ operation({actorId:client.user.id,type:'festinha-dia-2',operationId:'myroth-festinha-dia-2'},()=>changeEvents(guildId,events=>{
+  const e=events.find(v=>v.id===eventId);
+  if(!e||e.myrothFestinha)return;
+  const names=e.teams.map(t=>t.name.toLowerCase());
+  if(new Set(names).size!==5||names.length!==5||names.some(n=>!Object.hasOwn(points,n)))throw Error('Confira as cinco equipes antes de lançar a Festinha.');
+  for(const t of e.teams)t.bonus=(t.bonus||0)+points[t.name.toLowerCase()];
+  e.myrothFestinha={at:new Date().toISOString(),points};
+ }));
+ requestScoreboard(guildId,eventId);
+}

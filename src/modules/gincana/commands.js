@@ -1,3 +1,4 @@
+import {viceAuthority} from './stages.js';
 import ajudaCommand from '../../commands/utilitys/ajuda.js';
 import {handleFiveCommand} from './gincanaFivePanels.js';
 import {publishCreatedMission} from './missionPublication.js';
@@ -77,9 +78,12 @@ export async function executeCommand(message,args=[]){
    await openLeadership(message,{page});return;
   }
   if(action==='vice'){
-   await requireAccess(message.guild,message.author.id,message.channel,true);requireCurrentEvent(message.guildId,event?.id);
-   const team=findTeam(event,rest.slice(0,-1).join(' ')),input=rest.at(-1),id=input?.toLowerCase()==='remover'?null:await validateMember(message.guild,input||'');await requireAccess(message.guild,message.author.id,message.channel,true);requireCurrentEvent(message.guildId,event?.id);
-   assignLeadership(message.guildId,event.id,team.id,'vice',id,{...ctx,admin:true});await sendText(message,'✅ Vice atualizado. A função é lógica e não concede administração.');return;
+   const team=findTeam(event,rest.slice(0,-1).join(' ')),input=rest.at(-1);
+   const id=input?.toLowerCase()==='remover'?null:await validateMember(message.guild,input||'');
+   const permission=await viceAuthority(message,event,team);
+   requireCurrentEvent(message.guildId,event.id);
+   assignLeadership(message.guildId,event.id,team.id,'vice',id,{...ctx,...permission});
+   await sendText(message,'Vice atualizado.');return;
   }
   if(action==='minha'&&rest.join(' ').toLowerCase()==='equipe'){await openLeadership(message);return;}
   if(action==='meus'&&rest.join(' ').toLowerCase()==='pontos'){await sendText(message,`Seus pontos neste evento: **${event?.scores?.[message.author.id]||0}**. Bônus pertence à equipe e aparece separado no painel.`);return;}

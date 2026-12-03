@@ -1,3 +1,4 @@
+import {leaderRoleId} from './functionRoles.js';
 import {recruitmentTeam,joinWithRole} from './roster.js';
 import {ActionRowBuilder,ButtonBuilder,ButtonStyle,ChannelType,ContainerBuilder,MessageFlags,ModalBuilder,PermissionFlagsBits as P,TextInputBuilder,TextInputStyle} from 'discord.js';
 import {getEvent,ownTeam,validateMember} from '../../services/gincanaService.js';
@@ -17,25 +18,36 @@ const current=(gid,id)=>{const e=getEvent(gid);if(!e||id&&e.id!==id||!readGincan
 const mutable=e=>{if(e.emergency?.active||['finished','archived'].includes(e.status))throw userError('Esta gincana está em manutenção ou encerrada.');};
 const leader=(e,uid)=>{mutable(e);const t=ownTeam(e,uid);if(t?.leaderId!==uid)throw userError('Somente o líder da equipe pode usar este comando.');return t;};
 const room=(gid,t)=>{if(t.members.length>=(t.maxMembers??readGincanaConfig(gid).maxMembersPerTeam))throw userError('Sua equipe está cheia.');};
-export async function teamPrompt(m,action,role){
+export async function viceAuthority(m,e,t){
+ const actor=m.author.id;
+ const member=await m.guild.members.fetch({user:actor,force:true});
+ const access=await requireAccess(m.guild,actor,m.channel,false,member);
+ if(access.admin||member.permissions?.has(P.Administrator))return {admin:true};
+ const bound=leaderRoleId(m.guildId);
+ if(t?.leaderId!==actor||!bound||!member.roles.cache.has(bound))throw userError('Para designar vice, você precisa estar cadastrado como líder desta equipe e ter o cargo Líder no Discord.');
+ return {leaderNomination:true};
+}
+export async function teamPrompt(m,action,role,direct){
  const gid=m.guildId,uid=m.author.id,e=current(gid),key=[gid,m.channelId,uid].join(':');
  const access=await requireAccess(m.guild,uid,m.channel);
- if(action==='recrutar'&&!role&&(access.admin||m.member?.permissions?.has(P.Administrator))&&!ownTeam(e,uid)){
-  await m.reply('Mencione o cargo da equipe para a qual você quer recrutar.');
+ if(!role&&(access.admin||m.member?.permissions?.has(P.Administrator))&&!ownTeam(e,uid)){
+  await m.reply('Mencione o cargo da equipe que você quer gerenciar.');
   const answer=(await m.channel.awaitMessages({filter:r=>r.author.id===uid&&!r.content.startsWith('zero.'),max:1,time:60000})).first();
   if(!answer||answer.content.trim().toLowerCase()==='cancelar')return m.reply('Recrutamento encerrado.');
   role=answer.content.trim();
  }
- const t=action==='recrutar'?await recruitmentTeam(m,e,role):leader(e,uid);if(action==='recrutar')room(gid,t);
+ const t=await recruitmentTeam(m,e,role);if(action==='recrutar')room(gid,t);else await viceAuthority(m,e,t);
  if(prompts.has(key))throw userError('Responda primeiro à solicitação anterior.');
  prompts.add(key);
  try{
-  await m.reply('Mencione a pessoa ou envie o ID dela neste chat. Para sair, envie `cancelar`.');
+  let input=direct;
+  if(!input){await m.reply('Mencione a pessoa ou envie o ID dela neste chat. Para sair, envie `cancelar`.');
   const reply=(await m.channel.awaitMessages({filter:r=>r.author.id===uid&&!r.content.startsWith('zero.'),max:1,time:60000})).first();
   if(!reply||reply.content.trim().toLowerCase()==='cancelar')return m.reply('Operação encerrada.');
-  const id=await validateMember(m.guild,reply.content.trim());
-  const fresh=current(gid,e.id),team=action==='recrutar'?await recruitmentTeam(m,fresh,role):leader(fresh,uid);if(team.id!==t.id)throw userError('Sua equipe mudou.');
-  if(action==='vice'){assignLeadership(gid,e.id,t.id,'vice',id,{actorId:uid,leaderNomination:true,operationId:'vice:'+m.id});return m.reply({content:'Vice da equipe '+t.name+' atualizado para <@'+id+'>.',allowedMentions:{parse:[]}});}
+  input=reply.content.trim();}
+  const id=await validateMember(m.guild,input);
+  const fresh=current(gid,e.id),team=await recruitmentTeam(m,fresh,role);if(team.id!==t.id)throw userError('Sua equipe mudou.');
+  if(action==='vice'){assignLeadership(gid,e.id,t.id,'vice',id,{actorId:uid,...await viceAuthority(m,fresh,team),operationId:'vice:'+m.id});return m.reply({content:'Vice da equipe '+t.name+' atualizado para <@'+id+'>.',allowedMentions:{parse:[]}});}
   room(gid,team);if(ownTeam(fresh,id))throw userError('Essa pessoa já pertence a uma equipe.');
   const box=new ContainerBuilder().addTextDisplayComponents(x=>x.setContent('**Convite para a equipe '+t.name+'**\n<@'+id+'>, você tem um minuto para decidir.'));
   box.addActionRowComponents(row(button('recruit:yes','Aceitar',ButtonStyle.Success),button('recruit:no','Recusar')));
