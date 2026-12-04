@@ -71,7 +71,7 @@ async function publish(i,s,ctx){
  staffOnly(ctx);const e=event(s);s.resume='publish';
  if(!fiveMode(e)){s.fivePage='home';s.notice='Primeiro abra a gincana. Depois criaremos as equipes e publicaremos as inscrições.';return;}
  await flushFive(i.guild);const latest=event(s);
- if(latest.teams.length!==5){s.fivePage='teams';s.notice='Crie as cinco equipes. Depois voltaremos à publicação das inscrições.';return;}
+ if(latest.teams.length!==(latest.teamCountLimit??5)){s.fivePage='teams';s.notice='Crie as cinco equipes. Depois voltaremos à publicação das inscrições.';return;}
  if(!readGincanaConfig(s.guildId).registration.channelId){if(!ctx.owner)throw userError('Peça ao dono para escolher o canal público com `zero.gincana canais` → Inscrições públicas → Salvar canais. Depois use `zero.gincana inscricao publicar`.');s.fivePage='channels';s.notice='Escolha o canal público de inscrições e salve para publicar.';return;}
  const options=await publicationOptions(i,s),fresh=await access(i,s);staffOnly(fresh);publishFiveSignup(s.guildId,latest.id,{...ctx,admin:fresh.admin},options);await flushFive(i.guild);s.resume=null;s.fivePage='signup';
  const task=event(s).outbox.find(t=>t.type==='five_signup'&&t.generation===event(s).enrollment.generation);s.notice=task?.status==='done'?`Inscrições publicadas em <#${task.channelId}>. Os pedidos chegarão nos canais privados de cada equipe.`:'A publicação foi salva. Estou concluindo o envio; use Atualizar para acompanhar. Confira as permissões do bot se continuar pendente.';
@@ -179,7 +179,7 @@ export async function handleFiveInteraction(i){
   else if(action==='removenoticeimage'){staffOnly(a);s.noticeMedia=null;s.fivePage='notice';await previewNotice(i,s);}
   else if(modal){
    if(action==='new'){await i.showModal(form(s,action,[['name','Nome da gincana',80,'']]));return true;}
-   if(action==='createteams'){const e=event(s),remaining=5-e.teams.length;if(remaining<1)throw userError('As cinco equipes já foram criadas.');await i.showModal(form(s,action,[['names','Equipes separadas por vírgula',304,''],['limit','Máximo de membros por equipe (1 a 50)',2,String(a.config.maxMembersPerTeam)]]));return true;}
+   if(action==='createteams'){const e=event(s),remaining=(e.teamCountLimit??5)-e.teams.length;if(remaining<1)throw userError('As cinco equipes já foram criadas.');await i.showModal(form(s,action,[['names','Equipes separadas por vírgula',304,''],['limit','Máximo de membros por equipe (1 a 50)',2,String(a.config.maxMembersPerTeam)]]));return true;}
    if(!a.config.publicationChannelId){s.resume='notice';if(!ctx.owner)throw userError('O dono precisa escolher o canal em `zero.gincana canais` → Avisos gerais → Salvar canais.');s.fivePage='channels';await i.update(buildFivePanel(s));return true;}
    s.noticeChannelId=a.config.publicationChannelId;await i.showModal(form(s,action,[['body','Texto do aviso',1500,s.noticeDraft||'']]));return true;
   }else if(action==='input'){
@@ -291,7 +291,7 @@ export async function handleFiveCommand(message,args=[]){
  const page={perfil:'profile',menu:'home',mena:'home',rank:'ranking',equipes:'teams',inscricao:'signup',inscricoes:'signup',solicitacoes:'requests',dias:'days',aviso:'publications',anuncio:'publications',anuncios:'publications',iniciar:'days',pausar:'days',retomar:'days',finalizar:'days'}[action]||'home';
  if(['signup','publications'].includes(page))staffOnly(a);
  if(['inscricao','inscricoes'].includes(action)&&rest[0]&&!['publicar','abrir','fechar'].includes(rest[0]))throw userError('Use `zero.gincana inscricao publicar` ou `zero.gincana inscricao fechar`.');
- if(['inscricao','inscricoes'].includes(action)&&rest[0]==='publicar'&&fiveMode(e)&&e.teams.length===5&&a.config.registration.channelId){
+ if(['inscricao','inscricoes'].includes(action)&&rest[0]==='publicar'&&fiveMode(e)&&e.teams.length===(e.teamCountLimit??5)&&a.config.registration.channelId){
   await flushFive(message.guild);const options=await publicationOptions(message,message),fresh=await access(message);staffOnly(fresh);publishFiveSignup(message.guildId,e.id,{...ctx,admin:fresh.admin},options);await flushFive(message.guild);const task=event(message).outbox.find(t=>t.type==='five_signup'&&t.generation===event(message).enrollment.generation);
   await reply(task?.status==='done'?`✅ Inscrições publicadas em <#${task.channelId}>. As pessoas já podem escolher a equipe.`:'📝 Painel salvo para publicação. Confira a preparação em `zero.gincana` → Inscrições e atualize para acompanhar o envio.');return true;
  }

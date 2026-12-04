@@ -36,7 +36,7 @@ export function createFiveTeams(gid,eid,names,ctx,limit){
  return fiveWrite(gid,eid,{...ctx,provisioning:true,type:'gincana-teams-create'},(e,c)=>{
   if(e.status!=='preparation')throw userError('Crie as equipes antes de iniciar a gincana.');
   if(c.teamProvisioning.enabled===false)throw userError('O dono precisa ativar a criação de cargos e canais em `zero.config gincana` → Recursos das equipes → Salvar alterações.');
- if(e.teams.length+names.length>5)throw userError('A gincana tem somente cinco equipes.');
+ if(e.teams.length+names.length>(e.teamCountLimit??5))throw userError('A gincana tem somente cinco equipes.');
   const clean=names.map(n=>cleanName(n).replace(/^equipe\s+/i,''));if(clean.some(n=>!n||n.length>60||/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(n)))throw userError('Use nomes de equipe com 1 a 60 caracteres, em uma linha.');
   const keys=[...e.teams.map(t=>normalizeName(t.name)),...clean.map(normalizeName)];if(new Set(keys).size!==keys.length)throw userError('As cinco equipes precisam ter nomes diferentes.');
   const maxMembers = Number(limit ?? c.maxMembersPerTeam);
@@ -46,7 +46,7 @@ export function createFiveTeams(gid,eid,names,ctx,limit){
 }
 export function publishFiveSignup(gid,eid,ctx,{renew=false}={}){staff(ctx);return fiveWrite(gid,eid,{...ctx,type:'gincana-enrollment-publish'},(e,c)=>{
  if(!['preparation','running'].includes(e.status))throw userError('As inscrições são preparadas antes de iniciar a gincana.');
- if(e.teams.length!==5)throw userError('Crie as cinco equipes primeiro. Use `zero.gincana` → Equipes, ou `zero.gincana equipe criar <nome>`.');
+ if(e.teams.length!==(e.teamCountLimit??5))throw userError('Crie as cinco equipes primeiro. Use `zero.gincana` → Equipes, ou `zero.gincana equipe criar <nome>`.');
  if(e.teams.some(t=>t.provisionStatus!=='ready'||!t.roleId||!t.textChannelId||!t.reviewChannelId))throw userError('Ainda faltam cargos/canais das equipes. Confira a preparação em `zero.gincana` → Equipes.');
  if(!c.registration.channelId)throw userError('Escolha o canal público de inscrições em `zero.gincana canais` → Inscrições → Salvar.');
  const prior=e.outbox.find(t=>t.type==='five_signup'&&t.generation===e.enrollment.generation);if(renew||(prior?.channelId&&prior.channelId!==c.registration.channelId))e.enrollment.generation=randomUUID();

@@ -52,3 +52,20 @@ export function importMyrothFestinha(client){
  }));
  requestScoreboard(guildId,eventId);
 }
+export function applyMyrothDisqualifications(client){
+ const event=getEvent(guildId);
+ if(event?.id!==eventId||event.myrothFinalThree||!client.guilds.cache.has(guildId))return;
+ const disqualified=new Set(['3e1df47d-b5c0-4928-8fd3-6e745c0f501c','ef014aaa-0fa3-4fd4-9107-7c2f9d5d0585']);
+ operation({actorId:client.user.id,type:'desclassificacao',operationId:'myroth-final-tres',provisioning:true},()=>changeEvents(guildId,events=>{
+  const e=events.find(x=>x.id===eventId);
+  if(!e||e.myrothFinalThree)return;
+  const remaining=e.teams.filter(t=>!disqualified.has(t.id));
+  if(remaining.length!==3||e.teams.length!==5)throw Error('Equipes da Myroth mudaram antes da desclassificação.');
+  const at=new Date().toISOString();
+  for(const t of e.teams.filter(t=>disqualified.has(t.id)))e.deletedTeams.push({...t,deletedAt:at,disqualificationReason:'Falta de membros'});
+  e.teams=remaining;
+  for(const t of remaining)t.maxMembers+=2;
+  e.myrothFinalThree={at};e.teamCountLimit=3;
+ }));
+ requestScoreboard(guildId,eventId);
+}

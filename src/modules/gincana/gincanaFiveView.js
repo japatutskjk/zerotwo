@@ -21,7 +21,7 @@ const opt=(value,label,description,icon='friends')=>({value,label:label.slice(0,
 
 export function buildFivePanel(s){
  const e=getEvent(s.guildId),c=readGincanaConfig(s.guildId),mine=ownTeam(e,s.ownerId),admin=s.admin===true,owner=isOwner(s.guild,s.ownerId),page=s.fivePage||'home';
- const titles={home:'Gincana',teams:'As cinco equipes',team:'Sua próxima equipe',signup:'Inscrições',mine:'Minha inscrição',requests:'Pedidos para a equipe',days:'Cinco dias de desafios',channels:'Canais da gincana',presenters:'Apresentadores',publications:'Avisos',notice:'Escrever aviso',confirm:'Revisar alteração',leadership:'Líder e vice',ranking:'Ranking'};
+ const titles={home:'Gincana',teams:'Equipes da gincana',team:'Sua próxima equipe',signup:'Inscrições',mine:'Minha inscrição',requests:'Pedidos para a equipe',days:'Cinco dias de desafios',channels:'Canais da gincana',presenters:'Apresentadores',publications:'Avisos',notice:'Escrever aviso',confirm:'Revisar alteração',leadership:'Líder e vice',ranking:'Ranking'};
  const profile=s.profile||gincanaProfile(s.guild||{id:s.guildId},s.ownerId,e,{admin});
  const box=decoratedContainer({...s,noMedia:true,kind:'g2',page:page==='home'?'home':page},`# ${emoji('trofeurosa')} ${titles[page]||'Gincana'}`,page==='home'?`Visualizando como: ${profile.label}${profile.simulated?' · Simulação':''}`:'');
  let card;
@@ -60,15 +60,15 @@ export function buildFivePanel(s){
  if(page==='home'){
   controls(b(s,'profile','Meu perfil'),b(s,'days','📅 Situação atual'));
   add(`**${safe(e.name)}** · ${statuses[e.status]}\n> ${admin?'Prepare as equipes, publique as inscrições e apresente os desafios.':'Escolha sua equipe e participe de cinco dias de desafios.'}`);
-  add(`${emoji('friends')} **Equipes:** ${e.teams.length}/5 · **Líderes:** ${e.teams.filter(t=>t.leaderId).length}/5\n${emoji('user')} **Sua equipe:** ${mine?safe(mine.name):'Ainda não escolhida'}\n${emoji('receipt')} **Inscrições:** ${e.enrollment.open?'Abertas':'Fechadas'}`);
+  add(`${emoji('friends')} **Equipes:** ${e.teams.length}/${e.teamCountLimit??5} · **Líderes:** ${e.teams.filter(t=>t.leaderId).length}/${e.teamCountLimit??5}\n${emoji('user')} **Sua equipe:** ${mine?safe(mine.name):'Ainda não escolhida'}\n${emoji('receipt')} **Inscrições:** ${e.enrollment.open?'Abertas':'Fechadas'}`);
   separator(box);
   if(['leader','vice'].includes(profile.role)&&mine)controls(b(s,'requests','Avaliar solicitações',ButtonStyle.Secondary,mine.id));
   if(admin){controls(b(s,'teams','👥 Equipes',ButtonStyle.Primary),b(s,'signup','📝 Inscrições'),b(s,'ranking','🏆 Ranking'));controls(b(s,'publications','📣 Avisos'),...(owner?[b(s,'settings','⚙️ Preparação')]:[]));}
   else{controls(b(s,mine?'team':'teams',mine?'👥 Minha equipe':'👥 Escolher equipe',ButtonStyle.Primary,mine?.id||''),b(s,'mine','📝 Minha inscrição'));controls(b(s,'ranking','🏆 Ranking'));}
  }else if(page==='teams'){
-  add('Cinco equipes, cinco líderes e uma disputa em conjunto. Escolha uma equipe para ver os detalhes.');
+  add('Cada equipe tem sua própria liderança. Escolha uma equipe para ver os detalhes.');
   if(e.teams.length)box.addActionRowComponents(menu(s,'teamselect','Conhecer uma equipe',e.teams.map(t=>opt(t.id,`#${t.number} · Equipe ${t.name}`,`${t.members.length} integrantes · ${t.leaderId?'líder escolhido':'vaga de líder'}`))));
-  if(admin&&e.teams.length<5)controls(b(s,'createteams',`➕ Criar ${5-e.teams.length} equipe(s)`,ButtonStyle.Primary));
+  if(admin&&e.teams.length<(e.teamCountLimit??5))controls(b(s,'createteams',`➕ Criar ${(e.teamCountLimit??5)-e.teams.length} equipe(s)`,ButtonStyle.Primary));
   add(e.teams.map(t=>{const vacancies=Math.max(0,(t.maxMembers??c.maxMembersPerTeam)-t.members.length);return '**'+safe(t.name)+'** · '+[!t.leaderId?'Escolha um líder':null,vacancies?'Falta'+(vacancies===1?' 1 membro':'m '+vacancies+' membros'):'Equipe completa'].filter(Boolean).join(' · ');}).join('\n')||'Crie as equipes para começar.');back();
  }else if(page==='team'||page==='leadership'){
   const t=e.teams.find(t=>t.id===s.teamId)||mine;if(!t){add('Escolha uma equipe para continuar.');back();return finish();}
