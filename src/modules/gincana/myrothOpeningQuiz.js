@@ -69,3 +69,20 @@ export function applyMyrothDisqualifications(client){
  }));
  requestScoreboard(guildId,eventId);
 }
+export function importMyrothTalentos(client){
+ const active=getEvent(guildId);
+ if(active?.id!==eventId||active.myrothTalentos||!client.guilds.cache.has(guildId))return;
+ const scores={branco:25,amarelo:15,verde:10};
+ operation({actorId:client.user.id,type:'show-de-talentos',operationId:'myroth-show-de-talentos-dia-3'},()=>changeEvents(guildId,events=>{
+  const e=events.find(v=>v.id===eventId);
+  if(!e||e.myrothTalentos)return;
+  const names=e.teams.map(t=>t.name.toLowerCase());
+  if(e.teams.length!==3||new Set(names).size!==3||names.some(n=>!Object.hasOwn(scores,n)))throw Error('Equipes do Show de Talentos divergentes.');
+  const winner=e.teams.find(t=>t.name.toLowerCase()==='branco');
+  if(e.dayAwards?.[3]&&e.dayAwards[3].teamId!==winner.id)throw Error('Resultado do dia 3 divergente.');
+  for(const t of e.teams)t.bonus=(t.bonus||0)+scores[t.name.toLowerCase()];
+  e.dayAwards??={};e.dayAwards[3]={teamId:winner.id,messages:{'1576801431149744288':'1578231528704577657','1576801461122244628':'1578231535797276722'}};
+  e.myrothTalentos={at:new Date().toISOString(),scores};
+ }));
+ requestScoreboard(guildId,eventId);
+}
