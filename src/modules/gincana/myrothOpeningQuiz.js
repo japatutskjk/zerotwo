@@ -86,3 +86,16 @@ export function importMyrothTalentos(client){
  }));
  requestScoreboard(guildId,eventId);
 }
+export function importMyrothGreenDay(client){
+ const event=getEvent(guildId);
+ if(event?.id!==eventId||event.myrothGreenDay||!client.guilds.cache.has(guildId))return;
+ operation({actorId:client.user.id,type:'premio-dia-4',operationId:'myroth-verde-dia-4'},()=>changeEvents(guildId,events=>{
+  const e=events.find(v=>v.id===eventId);if(!e||e.myrothGreenDay)return;
+  const team=e.teams.find(t=>t.id==='a699e53c-a022-48bb-868a-c7f2fc65ca8a');
+  if(!team||e.dayAwards?.[4])throw Error('Confira a equipe e a premiação do dia 4.');
+  team.bonus=(team.bonus||0)+50;
+  e.dayAwards??={};e.dayAwards[4]={teamId:team.id,messages:{'1576801431149744288':'1578602905672613948','1576801461122244628':'1578602917231861938','1577548794327867513':'1578602923808526437'}};
+  e.myrothGreenDay={at:new Date().toISOString(),teamId:team.id,points:50};
+ }));
+ requestScoreboard(guildId,eventId);
+}
